@@ -18,6 +18,7 @@ const UP_AXIS = new THREE.Vector3(0, 1, 0);
  */
 export class SceneManager {
   constructor() {
+    this.reducedMotion = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     this.scene = new THREE.Scene();
     this._initRenderer();
     this._initCamera();
@@ -47,7 +48,10 @@ export class SceneManager {
     // until EarthView's EclipseRig marks a caster/receiver.
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    document.body.appendChild(this.renderer.domElement);
+    const canvas = this.renderer.domElement;
+    canvas.setAttribute?.('role','img');
+    canvas.setAttribute?.('aria-label','우주 모형. 천체 목록과 바로가기로 탐험할 수 있어요.');
+    (document.getElementById?.('explorer') ?? document.body).appendChild(canvas);
   }
 
   /**
@@ -410,23 +414,43 @@ export class SceneManager {
 
   focusPlanet(targetPosition, displayRadius) {
     this._focusTarget = targetPosition.clone();
-    const offset = new THREE.Vector3(displayRadius * 3, displayRadius * 2, displayRadius * 3);
-    this._focusCameraPos = targetPosition.clone().add(offset);
+    this._following = targetPosition.clone();
+    this._delta = new THREE.Vector3();
+    // Start on the lit side, high enough to see the ring plane. The camera is
+    // still free to orbit after arrival.
+    const direction = new THREE.Vector3(-targetPosition.x, 0, -targetPosition.z);
+    if (direction.lengthSq() < .01) direction.set(1, 0, 1);
+    direction.normalize().addScaledVector(UP_AXIS, .85).normalize();
+    this._focusCameraPos = targetPosition.clone().addScaledVector(direction, displayRadius * 4.6);
     this._isFocusing = true;
     this._isResetting = false;
     this._focusProgress = 0;
+    this.controls.minDistance = displayRadius * 1.5;
+    this.controls.maxDistance = Math.max(100, displayRadius * 16);
+  }
 
-    // Adjust controls distance limits based on object size
-    if (displayRadius <= 8) {
-      this.controls.minDistance = 5;
-      this.controls.maxDistance = 100;
-    } else if (displayRadius >= 60) {
-      this.controls.minDistance = displayRadius * 1.5;
-      this.controls.maxDistance = displayRadius * 10;
-    } else {
-      this.controls.minDistance = 20;
-      this.controls.maxDistance = 300;
-    }
+  trackBody(position) {
+    if (!this._following || this._isResetting) return;
+    this._delta.subVectors(position, this._following);
+    this._following.copy(position);
+    this._focusTarget.add(this._delta);
+    this._focusCameraPos.add(this._delta);
+    this.camera.position.add(this._delta);
+    this.controls.target.add(this._delta);
+  }
+
+  frameSelection({ w, h, left, right, top, bottom, ring = false }) {
+    if (w <= 0 || h <= 0) return;
+    // Fit the same circular disk in the visible sky after rotation / expansion.
+    const space = Math.max(90, Math.min(right - left, bottom - top));
+    this.camera.zoom = Math.min(1.5, (ring ? .95 : 1.6) * space / h);
+    this.camera.setViewOffset(w, h, (w - left - right) / 2, (h - top - bottom) / 2, w, h);
+  }
+
+  clearFrame() {
+    this._following = null;
+    this.camera.zoom = 1;
+    this.camera.clearViewOffset();
   }
 
   /**
@@ -439,7 +463,7 @@ export class SceneManager {
   stepCamera(delta) {
     // Handle smooth camera reset
     if (this._isResetting && this._resetTarget) {
-      this._resetProgress += 0.03;
+      this._resetProgress += this.reducedMotion ? 1 : Math.max(.03, delta * 1.8);
       const t = Math.min(this._resetProgress, 1);
       const ease = 1 - Math.pow(1 - t, 3);
 
@@ -454,7 +478,7 @@ export class SceneManager {
 
     // Handle smooth camera focus on planet
     if (this._isFocusing && this._focusTarget) {
-      this._focusProgress += 0.03;
+      this._focusProgress += this.reducedMotion ? 1 : Math.max(.03, delta * 1.8);
       const t = Math.min(this._focusProgress, 1);
       const ease = 1 - Math.pow(1 - t, 3);
 

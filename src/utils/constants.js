@@ -1,3 +1,5 @@
+import { MODEL_MAPS } from '../planets/surfaceModels.js';
+
 // Display constants and configuration for the Solar System simulator
 
 export const COLOR_PALETTE = {
@@ -78,15 +80,7 @@ export const TEXTURE_MAP = {
   uranus: 'textures/2k_uranus.jpg',
   neptune: 'textures/2k_neptune.jpg',
   stars: 'textures/2k_stars_milky_way.jpg',
-  // Dwarf planet textures (F1). Provenance: Ceres/Eris/Makemake/Haumea from
-  // Solar System Scope (CC BY 4.0), Pluto from USGS Astrogeology (public domain).
-  // Files are not shipped yet; PlanetFactory falls back to a flat color when the
-  // asset is absent, and picks up the real texture automatically once dropped here.
-  ceres: 'textures/2k_ceres.jpg',
-  pluto: 'textures/2k_pluto.jpg',
-  haumea: 'textures/2k_haumea.jpg',
-  makemake: 'textures/2k_makemake.jpg',
-  eris: 'textures/2k_eris.jpg',
+  ...MODEL_MAPS,
 };
 
 // High-resolution texture tier, lazy-loaded on focus (REQ-290) and never part of
@@ -189,7 +183,7 @@ export const BLOOM_DEFAULTS = {
 // ~80..3500 units — physical inverse-square would black out everything past
 // Mercury. Tune sunIntensity/ambientIntensity here, not decay.
 export const LIGHTING_DEFAULTS = {
-  ambientColor: 0x404050,
+  ambientColor: 0x8492ad,
   ambientIntensity: 0.35,
   sunColor: 0xffffff,
   sunIntensity: 3,

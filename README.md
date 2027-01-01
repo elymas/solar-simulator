@@ -1,6 +1,8 @@
 # Solar System 3D Simulator
 
-An interactive 3D simulation of the solar system built with Three.js, featuring real Keplerian orbital mechanics, 2K planetary textures, and time controls.
+A Korean-language solar system explorer for children. Choose the Moon, compare its width with Earth, then follow a question or explore freely. Picture mode keeps activities available if WebGL fails at startup or stops responding during exploration.
+
+[2027년 1월 업데이트와 검증 기록](docs/updates-2027-01.md) · [업데이트 전 검토서](docs/solar-review-2027-01-01/qa.md)
 
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-blue?style=flat-square)](https://elymas.github.io/solar-simulator/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=flat-square)](LICENSE)
@@ -10,27 +12,13 @@ An interactive 3D simulation of the solar system built with Three.js, featuring 
 
 ## Features
 
-- **3D Solar System** — Sun, 8 planets, and the Moon rendered with 2K photorealistic textures
-- **Keplerian Orbital Mechanics** — Accurate elliptical orbits using JPL orbital elements and Newton-Raphson iteration
-- **Time Controls** — Play/pause, adjustable speed (0.1x to 500x), and simulation date display
-- **Planet Info Panel** — Click any body to view diameter, distance, orbital period, rotation period, axial tilt, and moon count
-- **Saturn's Rings** — Transparent ring texture with correct axial tilt
-- **Earth Detail** — Animated cloud layer rendered over the day-side texture
-- **Halley's Comet** — Real eccentricity (0.967) and retrograde inclination on a display-scaled orbit that dives inside Mercury and out past the dwarf planets, with a tail that always points away from the sun and grows toward perihelion
-- **Asteroid & Kuiper Belts** — Instanced rock fields between Mars and Jupiter and beyond Neptune, drifting at Kepler-derived per-rock speeds; scenery only, selectable as a whole from the planet list and mobile strip
-- **Alignment Celebration** — A banner and spoken callout when four or more planets fall within a 30° heliocentric wedge, with hysteresis so it cannot flicker at the boundary
-- **Bloom Post-Processing** — Sun glow via UnrealBloomPass for a cinematic look
-- **Starfield Background** — Milky Way panorama mapped to an inverted sphere
-- **Responsive Design** — Works on desktop and mobile; render quality is decided from device signals (pixel ratio, core count, memory), not a blanket mobile check, so high-end phones render at full sharpness
-- **Touch-Optimized Selection** — Tap-to-select behind a drag guard, so starting an orbit drag on a body never triggers an accidental selection
-- **Mobile Planet Strip** — A bottom, scrollable strip of tappable body icons is the primary selector on screens ≤768px, synced with the 3D scene and the sidebar
-- **Size Comparison** — A "크기 비교" lineup that answers "how big IS it?" by counting: the body is drawn one lane wide and the reference body as that many little discs beside it. Ratios come from real diameters, and a comparison that cannot be stated honestly is not shown at all
-- **Rocket Trip** — Launch a rocket from Earth to any planet, dwarf planet, or the Moon. It opens as its own overlay — two worlds, a dashed road, a rocket driving it — so a phone's full-screen info panel cannot hide it, and speaks both a real approximate travel time and the distance in Korean
-- **Live Aircraft** — The Earth view can overlay real aircraft positions worldwide, published as a snapshot by a scheduled GitHub Action (OpenSky Network data) because no keyless ADS-B feed is callable from a browser. The HUD dates the data from the snapshot itself and never claims to be live
-- **Celebrations & Sound** — Sparkle bursts and chimes on arrival, a distinct twinkle for stars, all from a pooled particle effect and a small Web Audio module that shares the one "소리" toggle with the speech narration
-- **Daily Missions & Stickers** — Three Korean play prompts per real calendar day; completing one plays praise and awards a sticker that persists in the browser and fills in a sticker book
-- **Keyboard Shortcuts** — Space, R, and Escape for quick control
-- **PWA & Offline Support** — Installable to the home screen as "태양계 탐험", runs standalone with safe-area layout (Dynamic Island, home indicator), boots offline after the first visit with all textures and fonts cached
+- **Explore the sky.** Select the Sun, eight planets, five dwarf planets, 21 moons, Halley’s comet, two belts and four stars. A separate map adds three nearby stars and lets you revisit the other four.
+- **Choose a story.** Each body opens with one Korean fact. Replay it, advance to another, or expand the data and moon panels. The Sun card opens with a safety reminder. Eclipse examples keep it visible too.
+- **Find and compare.** Five missions come from a 25-question catalogue each local day. Listen, take picture hints, or try again without a penalty. Place smaller worlds along a diameter to compare the Moon, Mars and the Sun.
+- **Experiment.** Explore day and night, Moon phases, Mercury and Venus, volcanoes and ice, Nereid’s orbit, a comet’s ion and dust tails, and light travel. Discoveries are saved separately from the daily mission stickers. Reopen a card to repeat its experiment, or select a sticker to listen and visit again.
+- **Earth and spaceflight.** Explore a rotating globe, clouds, solar and lunar eclipses, auroras, meteors and a model ISS. Rocket diagrams combine a travel-time example with an explanation of how distances change.
+- **Model scale.** The solar scene uses simplified Keplerian motion, chosen starting phases and compressed distances. Orbital periods drive the clock. Body sizes, ring spacing and Halley’s displayed ellipse are adjusted for visibility. Use comparisons for relative diameters. The model date is independent of the mission calendar.
+- **Offline play.** Once the service worker has finished installing, the production app has local fonts, diagrams, textures and recorded Korean narration. The optional aircraft layer fetches a timestamped OpenSky snapshot on demand. Aircraft data are excluded from offline caches.
 
 ---
 
@@ -46,7 +34,7 @@ An interactive 3D simulation of the solar system built with Three.js, featuring 
 | GitHub Actions | CI/CD pipeline | - |
 | GitHub Pages | Static hosting | - |
 
-**No backend. No database. No runtime API calls.** Fully static — all orbital calculations run client-side.
+The site is static. Progress and mute preferences stay in this browser under `solar.play` and `solar.muted`. With storage blocked, progress lasts for the session. Enabling aircraft is the only in-app feature that requests a third-party data feed.
 
 ---
 
@@ -54,7 +42,7 @@ An interactive 3D simulation of the solar system built with Three.js, featuring 
 
 ### Prerequisites
 
-- Node.js 20 or higher
+- Node.js 24 (also used by the deployment checks)
 - npm
 
 ### Install and Run
@@ -65,7 +53,7 @@ git clone https://github.com/elymas/solar-simulator.git
 cd solar-simulator
 
 # Install dependencies
-npm install
+npm ci
 
 # Start development server
 npm run dev
@@ -81,17 +69,29 @@ npm run build
 
 Output is written to `dist/`. The `base` path is set to `/solar-simulator/` in `vite.config.js` for GitHub Pages compatibility.
 
-### Test Build Artifacts
+### Verify a production build
 
 ```bash
+npm run tts:verify
+npm test
 npm run test:build
+npx playwright install --only-shell chromium
+npm run test:browser
 ```
 
-Builds the app and runs build-artifact assertions to verify PWA manifest, service worker configuration, precache entries, and safe-area CSS presence. Separate from the default test suite to keep CI fast.
+The browser suite serves the existing `dist/` on a temporary loopback port. It checks touches, audio starts, keyboard navigation, accessibility, date rollover, offline reload and WebGL failure. It also completes all 25 missions and reopens all 10 observation cards offline. To also check WebKit, run `npx playwright install webkit` followed by `npm run test:browser -- --webkit`. Use `npm run preview` for manual offline testing.
+
+### Maintain artwork and narration
+
+`npm run models` uses local images, Three.js and Playwright Chromium to rebuild 25 illustrative textures, 35 WebP icons and the paired polar views for the day and night experiment. The source maps and outputs ship with the project.
+
+`npm run tts:check` lists missing recordings. `npm run tts:verify` fails on missing files, a stale index or extra MP3s. Both checks work without an API key. `node scripts/build-tts.mjs --manifest-only` refreshes the index from local files. Review `--dry-run --prune` before removing obsolete files.
+
+**Generating new recordings spends Kie.ai credits.** Use `npm run tts` only for an approved batch. Count all requests including retries. `--limit=N` limits one invocation. The browser, builds and deployment checks never submit paid requests.
 
 ### Deploy
 
-Push to the `main` branch. GitHub Actions automatically builds and deploys to GitHub Pages.
+A push to `main` runs the checks in GitHub Actions. GitHub Pages receives the tested `dist/` only after they all pass.
 
 ```
 git push origin main
@@ -106,10 +106,13 @@ The workflow is defined in `.github/workflows/deploy.yml`.
 ```
 solar-simulator/
 ├── public/
-│   ├── textures/          # 2K JPEG/PNG planet textures (~15 MB total)
-│   └── icons/             # PWA icon set (192, 512, maskable variants, apple-touch-icon)
+│   ├── textures/          # Solar System Scope maps and illustrated models
+│   ├── tts/               # Indexed Korean MP3 recordings
+│   └── icons/             # PWA icons, orbs and rover
 ├── src/
-│   ├── main.js            # Application entry point, animation loop
+│   ├── main.js            # Start 3D or fall back to pictures
+│   ├── views/             # Shared play layer, SolarSystemView and PictureView
+│   ├── core/ViewManager.js    # Animation loop and Earth navigation
 │   ├── scene/
 │   │   └── SceneManager.js    # Renderer, camera, lights, post-processing
 │   ├── planets/
@@ -121,7 +124,11 @@ solar-simulator/
 │   ├── play/
 │   │   ├── missions.js        # Mission catalog, daily rotation, completion engine (pure)
 │   │   ├── stickers.js        # Sticker inventory persisted to localStorage
-│   │   ├── StickerBook.js     # Sticker grid + today's mission list overlay
+│   │   ├── StickerBook.js     # Today, experiments and saved discoveries
+│   │   ├── Guide.js           # Picture choices and hints
+│   │   ├── Lab.js             # Interactive experiments
+│   │   ├── StarMap.js         # Stellar neighbourhood and light travel
+│   │   ├── WidthGame.js       # Place smaller worlds along a diameter
 │   │   ├── SizeCompare.js     # "크기 비교" count lineup and its ratio math
 │   │   ├── RocketTrip.js      # "로켓 발사" overlay: distance, spoken fact, replay
 │   │   ├── RocketTripScene.js # Its 3D diagram (own renderer, disposed on close)
@@ -144,8 +151,11 @@ solar-simulator/
 │       ├── constants.js       # Camera defaults, bloom settings, texture paths
 │       └── quality.js         # Boot-time render quality tier from device signals
 ├── .github/workflows/
+│   ├── deploy.yml         # Test, build and publish Pages
 │   └── flights.yml        # Scheduled worldwide aircraft snapshot -> flight-data branch
 ├── scripts/
+│   ├── test-browser.mjs   # Local Playwright regression suite
+│   ├── render-models.mjs  # Reproducible surface and icon rendering
 │   └── build-tts.mjs      # Bakes the Korean narration to public/tts (npm run tts)
 ├── index.html
 ├── vite.config.js
@@ -172,21 +182,22 @@ solar-simulator/
 |---|---|
 | `Space` | Toggle play / pause |
 | `R` | Reset camera to default position |
-| `Escape` | Close planet info panel |
+| `Escape` | Close the top dialog, leave Earth or return to the overview |
+| `Home` | Reset the model date outside interactive controls |
 
-### Touch (mobile, ≤768px)
+### Touch (up to 768px wide or 500px tall)
 
 | Action | Result |
 |---|---|
 | Tap on a planet (finger moves ≤8px) | Select and open info panel |
-| Drag (any distance beyond 8px) | Orbit the camera; no selection change |
-| Tap the bottom icon strip | Select that body — same effect as tapping it in the 3D scene |
+| Drag (any distance beyond 8px) | Orbit the camera without selecting a body |
+| Tap the bottom icon strip | Select the corresponding body in the 3D scene |
 | Tap on empty space | Close info panel |
 
 ### Time Controls (bottom bar)
 
 - **Play / Pause button** — Toggle simulation
-- **Speed slider** — Logarithmic scale from 0.1x to ~500x
+- **Speed slider** — About 0.01 to 501 model days per second on the solar screen
 - **Date display** — Shows the simulated calendar date
 
 ---
@@ -210,6 +221,8 @@ Textures are sourced from [Solar System Scope](https://www.solarsystemscope.com/
 | Uranus | `2k_uranus.jpg` |
 | Neptune | `2k_neptune.jpg` |
 | Stars (Milky Way) | `2k_stars_milky_way.jpg` |
+
+The Earth night map is `2k_earth_nightmap.jpg`. The ten main body icons are relit and cropped renders of the maps above. The Saturn icon has schematic rings and the Neptune icon uses an adjusted colour balance. The 25 other body maps and icons are original teaching illustrations made with `scripts/render-models.mjs`.
 
 Orbital element data sourced from [NASA JPL Approximate Planetary Positions](https://ssd.jpl.nasa.gov/planets/approx_pos.html).
 

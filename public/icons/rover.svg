@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 245" role="img" aria-label="붉은 화성의 땅 위에 바퀴와 긴 카메라가 달린 탐사차가 있어요.">
+<defs><clipPath id="disc"><circle cx="150" cy="121" r="108"/></clipPath></defs>
+<g clip-path="url(#disc)">
+<rect width="300" height="245" fill="#ffce9a"/><circle cx="195" cy="60" r="16" fill="#fff9d1"/>
+<path d="M0 145L85 91 103 87 135 114 203 102 245 82 300 110V250H0Z" fill="#de8358"/>
+<path d="M0 138L71 119 156 144 243 118 300 123V250H0Z" fill="#bf5937"/>
+<path d="M0 179Q106 142 211 172T300 171V250H0Z" fill="#ec9465"/>
+<path d="M85 204l48-17m-25 22 47-19m-25 24 49-20" stroke="#b45b37" stroke-dasharray="6 3" stroke-width="5"/>
+<ellipse cx="152" cy="179" rx="73" ry="9" fill="#944026"/>
+<g fill="#f6f0e3" stroke="#172c42" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M111 105L100 74M176 101V63M121 115L82 133 78 148M203 118L223 128 230 141" fill="none"/>
+<rect x="154" y="48" width="45" height="24" rx="5"/><circle cx="167" cy="60" r="5" fill="#97dbe6"/><circle cx="186" cy="60" r="5" fill="#97dbe6"/>
+<path d="M97 100H190L204 111V135H106Z"/><path d="M102 164L129 135 150 163 178 135 202 164" fill="none"/>
+<path d="M117 109H144V125H117Z" fill="#608396"/><path d="M155 115H179M155 122H170" stroke-width="3"/>
+<g fill="#172c42"><circle cx="103" cy="166" r="16"/><circle cx="151" cy="166" r="16"/><circle cx="199" cy="166" r="16"/></g>
+<circle cx="103" cy="166" r="9"/><circle cx="151" cy="166" r="9"/><circle cx="199" cy="166" r="9"/>
+</g></g>
+<circle fill="none" stroke="#fff2d8" stroke-width="6" cx="150" cy="121" r="110"/></svg>

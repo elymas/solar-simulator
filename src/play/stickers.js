@@ -38,6 +38,29 @@ export function createStickerStore({ storage = readGlobalStorage() } = {}) {
 
   return {
     /** @returns {string[]} earned sticker ids, in award order */
+    planOn(date) {
+      return state.plan?.date === date ? [...state.plan.ids] : null;
+    },
+    pinPlan(date, ids, version) {
+      state.plan = { date, version, ids:[...ids] };
+      persist();
+    },
+    memory(id) {
+      const value = state.memories?.[id];
+      return validMemory(value) ? {...value} : null;
+    },
+    remember(id, body, story) {
+      if (!validDiscovery(id) || !validMemory({body,story})) return;
+      (state.memories ??= {})[id] = {body,story};
+      persist();
+    },
+    discoveries: () => [...(state.discoveries ?? [])],
+    discover(id) {
+      if (!validDiscovery(id) || state.discoveries?.includes(id)) return false;
+      (state.discoveries ??= []).push(id);
+      persist();
+      return true;
+    },
     stickers: () => [...state.stickers],
     hasSticker: (id) => state.stickers.includes(id),
     /** @returns {boolean} true only on the FIRST award — the award-once invariant */
@@ -92,7 +115,29 @@ function load(storage) {
     if (!Array.isArray(list) || !list.every((id) => typeof id === 'string')) return EMPTY();
     cleanDone[date] = [...list];
   }
-  return { stickers: [...stickers], done: cleanDone };
+  const state = { stickers: [...stickers], done: cleanDone };
+  if (isPlainObject(parsed.memories)) {
+    state.memories = Object.fromEntries(Object.entries(parsed.memories)
+      .filter(([id, value]) => validDiscovery(id) && validMemory(value)));
+  }
+  const plan = parsed.plan;
+  if (isPlainObject(plan) && typeof plan.date === 'string' && Number.isInteger(plan.version)
+    && Array.isArray(plan.ids) && plan.ids.every(id => typeof id === 'string')) {
+    state.plan = {date:plan.date, ids:[...plan.ids], version:plan.version};
+  }
+  if (Array.isArray(parsed.discoveries)) {
+    state.discoveries = [...new Set(parsed.discoveries.filter(validDiscovery))];
+  }
+  return state;
+}
+
+function validMemory(value) {
+  return isPlainObject(value) && typeof value.body === 'string' && /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/.test(value.body)
+    && Number.isInteger(value.story) && value.story >= 0 && value.story < 10;
+}
+
+function validDiscovery(id) {
+  return typeof id === 'string' && /^[a-z][a-z-]{1,30}$/.test(id);
 }
 
 function isPlainObject(value) {

@@ -200,7 +200,7 @@ describe('SolarSystemView mobile icon strip wiring (REQ-MOB-303, AC-MOB-303)', (
     s.view.buildUI();
 
     s.planetStrip.onSelect('mars');
-    expect(s.infoPanel.show).toHaveBeenCalledWith('mars', s.planetFactory.planets.mars.data);
+    expect(s.infoPanel.show).toHaveBeenCalledWith('mars', s.planetFactory.planets.mars.data, 0);
     expect(s.sceneManager.focusPlanet).toHaveBeenCalledTimes(1);
     expect(s.planetFactory.onFocus).toHaveBeenCalledWith('mars');
   });
@@ -312,7 +312,7 @@ describe('SolarSystemView comet selection (REQ-EVT-103)', () => {
 
     s.view._select('halley');
 
-    expect(s.infoPanel.show).toHaveBeenCalledWith('halley', s.planetFactory.planets.halley.data);
+    expect(s.infoPanel.show).toHaveBeenCalledWith('halley', s.planetFactory.planets.halley.data, 0);
     expect(s.sceneManager.focusPlanet).toHaveBeenCalledTimes(1);
     expect(s.planetFactory.onFocus).toHaveBeenCalledWith('halley');
     expect(s.planetList.setActive).toHaveBeenCalledWith('halley');

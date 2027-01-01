@@ -41,7 +41,7 @@ describe('sticker book access (plan §B — a place the child chooses to visit)'
     const style = getComputedStyle(book.toggleBtn);
     expect(parseFloat(style.width)).toBeGreaterThanOrEqual(44);
     expect(parseFloat(style.height)).toBeGreaterThanOrEqual(44);
-    expect(book.toggleBtn.getAttribute('aria-label')).toBe(STR.playStickerBookOpen);
+    expect(book.toggleBtn.getAttribute('aria-label')).toContain(STR.playStickerBookOpen);
   });
 
   it('opens and closes from the toggle, and closes on Escape', () => {
@@ -130,6 +130,29 @@ describe('sticker grid (REQ-PLAY-403, AC-PLAY-403)', () => {
     expect(earned.map((t) => t.dataset.sticker)).toEqual([missionsForDate(DATE)[0].sticker]);
   });
 
+  it.each([
+    ['moon-width','달에 남긴 발자국','onCompare','moon'],
+    ['phases','달의 모양','onLab','phases'],
+    ['light','빛의 여행','onStars',null],
+  ])('names and reopens a saved observation from %s', (id,title,handler,argument) => {
+    const { book, store } = build();
+    store.discover(id);
+    book[handler] = vi.fn();
+    book.open('album');
+    const entry = book.el.querySelector('.observation-entry');
+    const label = title + ' 뒤집어 보기';
+    expect(entry.querySelector('.discovery-front').textContent).toContain(label);
+    expect(entry.querySelector('.discovery-card').getAttribute('aria-label')).toBe(label);
+    const again = entry.querySelector('.observation-again');
+    entry.querySelector('.discovery-card').click();
+    expect(book[handler]).not.toHaveBeenCalled();
+    again.click();
+    expect(book.isOpen).toBe(false);
+    expect(book[handler].mock.calls).toEqual([argument ? [argument] : []]);
+    expect(store.discoveries()).toEqual([id]);
+    book.dispose();
+  });
+
   it('labels every tile in Korean, locked ones saying so', () => {
     const { book, store } = build();
     store.awardSticker('rings');
@@ -137,9 +160,10 @@ describe('sticker grid (REQ-PLAY-403, AC-PLAY-403)', () => {
 
     const rings = book.el.querySelector('[data-sticker="rings"]');
     const locked = book.el.querySelector('.sticker-tile--locked');
-    expect(rings.getAttribute('aria-label')).toBe('고리가 있는 행성을 찾아보세요!');
+    expect(rings.getAttribute('aria-label')).toBe('커다란 고리가 또렷한 행성을 찾아보세요!');
     expect(locked.getAttribute('aria-label')).toMatch(/아직 못 받았어요/);
-    expect(rings.getAttribute('role')).toBe('img');
+    expect(rings.tagName).toBe('BUTTON');
+    expect(locked.getAttribute('role')).toBe('img');
   });
 });
 

@@ -70,8 +70,9 @@ export class RocketTripScene {
    * @param {Function} [opts.createRenderer] - Injected for tests (no WebGL in jsdom).
    * @param {THREE.TextureLoader} [opts.textureLoader]
    */
-  constructor({ canvas, reducedMotion = false, onArrive, createRenderer, textureLoader } = {}) {
+  constructor({ canvas, reducedMotion = false, onArrive, createRenderer, textureLoader, surfaces } = {}) {
     this.canvas = canvas;
+    this._surfaces = surfaces;
     this.reducedMotion = Boolean(reducedMotion);
     this._onArrive = onArrive;
     this._loader = textureLoader || new THREE.TextureLoader();
@@ -274,6 +275,10 @@ export class RocketTripScene {
     this._clearGroup();
     for (const texture of this._textures) texture.dispose();
     this._textures = [];
+    const gl = this._surfaces && this.renderer.getContext();
+    if (gl) this.renderer.resetState();
     this.renderer.dispose();
+    if (gl) this._surfaces.release(this.canvas, gl);
+    else this.renderer.forceContextLoss?.();
   }
 }

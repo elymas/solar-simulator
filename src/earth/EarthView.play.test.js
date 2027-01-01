@@ -6,7 +6,7 @@ import { onPlayEvent, resetPlayEvents } from '../play/playEvents.js';
 // about — the play-event emission is. The lifecycle method is therefore invoked
 // against a stub of the three fields it touches.
 function enter(fromState = 'SOLAR') {
-  const stub = { _build: vi.fn(), _hud: { show: vi.fn() }, controls: { enabled: false } };
+  const stub = { _build: vi.fn(), _hud: { show: vi.fn(), setPlaying: vi.fn(), backButton: { focus: vi.fn() } }, controls: { enabled: false } };
   EarthView.prototype.onEnter.call(stub, fromState);
   return stub;
 }

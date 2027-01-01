@@ -35,12 +35,12 @@ describe('TimeControls speed slider range (10x slower floor)', () => {
     tc.speedSlider.value = '-2';
     tc.speedSlider.dispatchEvent(new Event('input'));
     expect(tc.simApi.getTimeSpeed()).toBeCloseTo(0.01, 5);
-    expect(tc.speedValueEl.textContent).toBe('0.01x');
+    expect(tc.speedValueEl.textContent).toBe('1초에 0.01일');
   });
 
   it('still reads sub-1x speeds set directly with 2-decimal precision', () => {
     tc._updateSpeedDisplay(0.01);
-    expect(tc.speedValueEl.textContent).toBe('0.01x');
+    expect(tc.speedValueEl.textContent).toBe('1초에 0.01일');
   });
 });
 

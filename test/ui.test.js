@@ -80,8 +80,11 @@ describe('PlanetList moon group collapse/expand (default collapsed)', () => {
     list = new PlanetList();
   });
 
-  it('starts every moon group collapsed and hides the moon buttons', () => {
-    expect(list._moonGroups.earth.group.classList.contains('collapsed')).toBe(true);
+  it('opens the Earth shortcut on desktop and leaves other moon families folded', () => {
+    expect(list._moonGroups.earth.group.classList.contains('collapsed')).toBe(false);
+    expect(list._moonGroups.mars.group.classList.contains('collapsed')).toBe(true);
+    expect(list._moonGroups.mars.caret.tagName).toBe('BUTTON');
+    expect(list._moonGroups.mars.caret.closest('.planet-list-item')).toBeNull();
     expect(list._buttons.moon.closest('.moon-group')).toBe(list._moonGroups.earth.group);
   });
 

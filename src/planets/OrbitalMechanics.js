@@ -26,28 +26,24 @@ export class OrbitalMechanics {
     }
 
     // Mean anomaly: M = (2 * PI / T) * t
-    const M = ((2 * Math.PI) / orbitalPeriod) * timeDays;
+    const M = ((2 * Math.PI) / orbitalPeriod) * timeDays + THREE.MathUtils.degToRad(planetData.phaseDeg || 0);
 
     // Solve Kepler's equation: M = E - e * sin(E)
     // Using Newton-Raphson iteration
     const E = OrbitalMechanics._solveKepler(M, e);
 
-    // True anomaly from eccentric anomaly
-    const sinV = (Math.sqrt(1 - e * e) * Math.sin(E)) / (1 - e * Math.cos(E));
-    const cosV = (Math.cos(E) - e) / (1 - e * Math.cos(E));
-    const v = Math.atan2(sinV, cosV);
-
-    // Distance from focus: r = a * (1 - e * cos(E))
-    const r = a * (1 - e * Math.cos(E));
-
-    // Position in orbital plane
-    const x = r * Math.cos(v);
-    const z = r * Math.sin(v);
+    // Keep the focus at the Sun. Parameterising the display ellipse with E
+    // preserves the physical period even for the magnified comet diagram.
+    const drawE = planetData.displayEccentricity ?? e;
+    const x = a * (Math.cos(E) - drawE);
+    const z = a * Math.sqrt(1 - drawE * drawE) * Math.sin(E);
 
     // Apply inclination rotation around x-axis
     const incRad = THREE.MathUtils.degToRad(inclination || 0);
     const y = z * Math.sin(incRad);
-    const zFinal = z * Math.cos(incRad);
+    // +Y is north in Three.js. A prograde orbit starts toward -Z from
+    // the +X node, in the same sense as Earth's positive Y spin.
+    const zFinal = -z * Math.cos(incRad);
 
     return { x, y, z: zFinal };
   }
@@ -90,7 +86,7 @@ export class OrbitalMechanics {
       return new Float32Array(0);
     }
 
-    const ecc = e || 0;
+    const ecc = planetData.displayEccentricity ?? e ?? 0;
     const incRad = THREE.MathUtils.degToRad(inclination || 0);
     const positions = new Float32Array(segments * 3);
 
@@ -106,7 +102,7 @@ export class OrbitalMechanics {
       // Apply inclination
       positions[i * 3] = x;
       positions[i * 3 + 1] = z * Math.sin(incRad);
-      positions[i * 3 + 2] = z * Math.cos(incRad);
+      positions[i * 3 + 2] = -z * Math.cos(incRad);
     }
 
     return positions;

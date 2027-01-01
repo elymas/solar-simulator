@@ -170,7 +170,10 @@ describe('InfoPanel details expander (REQ-KIDS-303)', () => {
 
   it('starts expanded for a fact-less body, whose table is all it has', () => {
     const panel = new InfoPanel();
-    panel.show('mimas', { name: 'Mimas', nameKo: '미마스', radius: 198.2, axialTilt: 0 });
+    panel.show('test-moon', {
+      name:'Example', nameKo:'예시 위성', radius:198.2, distance:1,
+      orbitalPeriod:12, rotationPeriod:14, axialTilt:0,
+    });
 
     expect(panel.el.querySelector('.info-details').hidden).toBe(false);
     expect(panel.el.querySelectorAll('.kid-fact')).toHaveLength(0);
@@ -197,6 +200,22 @@ describe('InfoPanel replay button (REQ-KIDS-204, REQ-KIDS-206)', () => {
     expect(panel.el.querySelector('.kid-replay').hidden).toBe(true);
     // Scenario 4: the kid view still renders in full.
     expect(panel.el.querySelectorAll('.kid-fact')).toHaveLength(3);
+  });
+
+  it('makes replay available when a late MP3 index arrives while a card is open', () => {
+    isAvailable.mockReturnValue(false);
+    const panel = new InfoPanel();
+    panel.show('mars', marsData);
+    const replay = panel.el.querySelector('.kid-replay');
+    expect(replay.hidden).toBe(true);
+    isAvailable.mockReturnValue(true);
+    window.dispatchEvent(new Event('solar-audio'));
+    expect(replay.hidden).toBe(false);
+    panel.hide();
+    isAvailable.mockReturnValue(false);
+    window.dispatchEvent(new Event('solar-audio'));
+    expect(replay.hidden).toBe(false);
+    panel.el.remove();
   });
 
   it('never narrates from show() alone (no page-load speech)', () => {
@@ -296,4 +315,21 @@ describe('InfoPanel play entry points (SPEC-PLAY-001 REQ-PLAY-101/201)', () => {
     // Node.DOCUMENT_POSITION_FOLLOWING === 4
     expect(compare.compareDocumentPosition(details) & 4).toBeTruthy();
   });
+});
+
+it('keeps replay on the displayed sentence and advances only on next', () => {
+  const panel = new InfoPanel();
+  panel.show('mars', marsData);
+  const current = () => panel.el.querySelector('.kid-fact:not([hidden])').textContent;
+  const replay = panel.el.querySelector('.kid-replay');
+  replay.click();
+  replay.click();
+  expect(current()).toBe(marsData.factsKo[0]);
+  expect(speakBody.mock.calls.map(([, i]) => i)).toEqual([0, 0]);
+  panel.el.querySelector('.kid-next').click();
+  replay.click();
+  expect(current()).toBe(marsData.factsKo[1]);
+  expect(speakBody.mock.calls.map(([, i]) => i)).toEqual([0, 0, 1, 1]);
+  panel.hide();
+  expect(panel.el.inert).toBe(true);
 });

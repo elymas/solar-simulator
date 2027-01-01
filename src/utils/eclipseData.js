@@ -11,16 +11,16 @@ const SIM_YEAR_DAYS = 365.25;
 // are node-crossing / Saros events). Range-testing sim time against real instants is
 // both simpler and more truthful than fabricating alignments (REQ-550).
 const ECLIPSES = [
-  { date: '2026-08-12T17:46:00Z', type: 'solar-total', name: 'Total Solar — N. Atlantic / Iberia' },
-  { date: '2026-08-28T04:13:00Z', type: 'lunar-partial', name: 'Partial Lunar' },
-  { date: '2027-02-06T16:00:00Z', type: 'solar-annular', name: 'Annular Solar — S. America' },
-  { date: '2027-08-02T10:07:00Z', type: 'solar-total', name: 'Total Solar — Great North African Eclipse' },
-  { date: '2028-07-22T02:56:00Z', type: 'solar-total', name: 'Total Solar — Australia' },
-  { date: '2028-12-31T16:52:00Z', type: 'lunar-total', name: 'Total Lunar — Blood Moon' },
-  { date: '2029-06-12T04:06:00Z', type: 'solar-partial', name: 'Partial Solar' },
-  { date: '2029-06-26T03:23:00Z', type: 'lunar-total', name: 'Total Lunar — Blood Moon' },
-  { date: '2029-12-20T22:42:00Z', type: 'lunar-total', name: 'Total Lunar — Blood Moon' },
-  { date: '2030-11-25T06:51:00Z', type: 'solar-total', name: 'Total Solar — S. Africa / Australia' },
+  { date: '2026-08-12T17:46:00Z', type: 'solar-total', name: '개기 일식 · 북대서양과 이베리아반도' },
+  { date: '2026-08-28T04:13:00Z', type: 'lunar-partial', name: '부분 월식' },
+  { date: '2027-02-06T16:00:00Z', type: 'solar-annular', name: '금환 일식 · 남아메리카' },
+  { date: '2027-08-02T10:07:00Z', type: 'solar-total', name: '개기 일식 · 북아프리카' },
+  { date: '2028-07-22T02:56:00Z', type: 'solar-total', name: '개기 일식 · 오스트레일리아' },
+  { date: '2028-12-31T16:52:00Z', type: 'lunar-total', name: '개기 월식' },
+  { date: '2029-06-12T04:06:00Z', type: 'solar-partial', name: '부분 일식' },
+  { date: '2029-06-26T03:23:00Z', type: 'lunar-total', name: '개기 월식' },
+  { date: '2029-12-20T22:42:00Z', type: 'lunar-total', name: '개기 월식' },
+  { date: '2030-11-25T06:51:00Z', type: 'solar-total', name: '개기 일식 · 아프리카 남부와 오스트레일리아' },
 ];
 
 /**

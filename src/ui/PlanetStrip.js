@@ -1,9 +1,8 @@
-import { PLANET_DATA, STAR_DATA, BELT_DATA } from '../planets/planetData.js';
+import { decorateOrb } from './visuals.js';
+import { PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../planets/planetData.js';
 import { STR } from './strings.js';
 
-// The sidebar's own auto-hide breakpoint. The strip is the sidebar's mobile
-// stand-in, so both switch at exactly the same width — never two selectors,
-// never none. A phone in landscape (874pt) is already past this.
+// Match PlanetList, including short landscape windows.
 const MOBILE_MAX_WIDTH_PX = 768;
 
 // Fallback only, used until TimeControls publishes its measured height:
@@ -19,8 +18,7 @@ const ABOVE_TIME_CONTROLS_PX = 64;
  * touch-scrollable row of tappable icons sitting directly above the
  * TimeControls bar, where a child's thumb already rests.
  *
- * It renders only at <=768px, where PlanetList auto-hides itself; past that
- * width the strip leaves the DOM entirely and the desktop sidebar is the sole
+ * On wider, taller screens, the desktop sidebar is the only
  * selector. Items come straight from the shared body registry, so a body added
  * by a later SPEC appears here without touching this file.
  */
@@ -32,7 +30,8 @@ export class PlanetStrip {
     this._createDOM();
     this._applyViewport();
     this._observeSize();
-    window.addEventListener('resize', () => this._applyViewport());
+    this._resize = () => this._applyViewport();
+    window.addEventListener('resize', this._resize);
   }
 
   /**
@@ -116,21 +115,16 @@ export class PlanetStrip {
   _createDOM() {
     this.el = document.createElement('div');
     this.el.className = 'planet-strip';
-    // Every top-level body the sidebar knows, in sidebar order: Sun, planets,
-    // dwarf planets and the comet, then the belts, then the stars. Moons are
-    // deliberately absent (spec.md §6) — they stay reachable through the 3D
-    // scene and the sidebar.
-    //
-    // The belts have to be named here because they are not in PLANET_DATA:
-    // they carry no mesh of their own in the picking registry (SPEC-EVENTS-001
-    // REQ-EVT-203). On a phone the sidebar is auto-hidden and this strip is the
-    // selector, so leaving them out would make them unreachable.
+    this.el.setAttribute('role','navigation');
+    this.el.setAttribute('aria-label','천체 바로가기');
+    // Keep Earth and the Moon next to each other on the first phone screen.
     for (const [key, data] of [
       ...Object.entries(PLANET_DATA),
       ...Object.entries(BELT_DATA),
       ...Object.entries(STAR_DATA),
     ]) {
       this._addItem(key, data);
+      if (key === 'earth') this._addItem('moon', MOON_DATA.earth[0]);
     }
   }
 
@@ -164,6 +158,7 @@ export class PlanetStrip {
     label.className = 'planet-strip-name';
     label.textContent = name;
 
+    decorateOrb(token, key, data);
     btn.append(token, label);
     btn.addEventListener('click', () => {
       if (this.onSelect) this.onSelect(key);
@@ -174,12 +169,10 @@ export class PlanetStrip {
   }
 
   /**
-   * Mount the strip on phone-width viewports, unmount it past the breakpoint.
-   * Re-run on resize so a rotation into landscape hands the selector back to
-   * the sidebar.
+   * Keep the strip for phones in portrait and short landscape windows.
    */
   _applyViewport() {
-    const mobile = window.innerWidth <= MOBILE_MAX_WIDTH_PX;
+    const mobile = window.innerWidth <= MOBILE_MAX_WIDTH_PX || window.innerHeight <= 500;
     if (mobile && !this.el.isConnected) {
       document.body.appendChild(this.el);
     } else if (!mobile && this.el.isConnected) {
@@ -236,6 +229,12 @@ export class PlanetStrip {
   /**
    * Remove the highlight from every item.
    */
+  dispose() {
+    window.removeEventListener('resize', this._resize);
+    this._resizeObserver?.disconnect();
+    this.el.remove();
+  }
+
   clearActive() {
     for (const btn of Object.values(this._buttons)) {
       btn.classList.remove('active');

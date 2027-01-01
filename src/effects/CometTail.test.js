@@ -15,8 +15,8 @@ import { OrbitalMechanics } from '../planets/OrbitalMechanics.js';
 const SOURCE = readFileSync('src/effects/CometTail.js', 'utf-8');
 
 const HALLEY = PLANET_DATA.halley;
-const PERIHELION = HALLEY.distanceDisplay * (1 - HALLEY.eccentricity);
-const APHELION = HALLEY.distanceDisplay * (1 + HALLEY.eccentricity);
+const PERIHELION = HALLEY.distanceDisplay * (1 - HALLEY.displayEccentricity);
+const APHELION = HALLEY.distanceDisplay * (1 + HALLEY.displayEccentricity);
 
 /** Sample n positions spread over one full Halley period. */
 function orbitSamples(n = 64) {

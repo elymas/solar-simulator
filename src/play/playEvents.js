@@ -1,8 +1,9 @@
 // Normalized play-event seam (SPEC-PLAY-001 plan.md §4 / §A.3).
 //
-// The whole module is the contract: four event shapes, emitted from the places
+// The whole module is the contract: events emitted from the places
 // the app already knows about, consumed by anything that cares.
 //
+//   { type: 'observed', body, id }    an experiment was completed
 //   { type: 'select', body }          a body was chosen (3D tap, list, strip)
 //   { type: 'view-enter', view }      a view became active ('SOLAR' | 'EARTH')
 //   { type: 'rocket-arrived', body }  a rocket journey touched down

@@ -3,21 +3,11 @@ import { TEXTURE_MAP } from '../utils/constants.js';
 
 // The 3D half of the size comparison (SPEC-PLAY-001 REQ-PLAY-101/102).
 //
-// WHY ORTHOGRAPHIC. The claim being drawn is a WIDTH claim — "지구 109개를
-// 나란히 놓으면 태양 폭이에요!" is only true on screen if 109 little Earths
-// really do span exactly one Sun. A perspective camera makes the near end of
-// that row wider than the far end, so the picture would stop matching the
-// sentence the moment it gained depth. Orthographic keeps the 2D lineup's one
-// honest property while the spheres pick up light, shading and real texture.
-//
-// WHY A SECOND CONTEXT, BRIEFLY. SPEC-EARTH-002 REQ-385 keeps exactly one
-// WebGLRenderer for the app's views, and this does not join them: it builds its
-// own renderer when the overlay opens and disposes it on close, so the extra
-// context exists only while the child is looking at it. The main scene, the
-// selection and the main camera are never touched — that is REQ-PLAY-103, and it
-// now holds by construction here rather than by the old "this class is all DOM".
+// Compare widths in orthographic projection. The camera and the renderer
+// are private to the diagram. Closing releases all drawing resources and
+// optionally returns a blank, 1px canvas for the next activity.
 
-/** World width of the big body, and therefore of the whole unit row. */
+/** Width of the reference body. The row can extend beyond it. */
 export const LANE_WIDTH = 10;
 
 /** Breathing room around the lineup, as a fraction of LANE_WIDTH. */
@@ -33,17 +23,7 @@ const UNIT_SEGMENTS = 16;
 const AUTO_SPIN_RATE = 0.18; // radians/second
 
 /**
- * Stack the lineup: the big body on top, the unit row directly beneath it, both
- * spanning exactly LANE_WIDTH and both centred on x = 0.
- *
- * STACKED, NOT SIDE BY SIDE. The sentence is "지구 109개를 나란히 놓으면 태양
- * 폭이에요" — a claim that two widths are EQUAL. Two things can only be seen to
- * be the same width when one sits above the other; laid end to end they just make
- * one wider thing, and the child has nothing to compare. This is the property the
- * 2D disc rows had, and it is the reason the scene is orthographic.
- *
- * Pure — no THREE objects, no GPU. This is the geometry the picture has to obey,
- * so it is testable without a canvas.
+ * Left-align both rows so any overhang from the rounded count stays visible.
  * @param {number} ratio - big.radius / small.radius
  * @param {number} count - unit bodies to lay down (may end in .5)
  * @returns {{bigRadius:number, unitRadius:number, bigCenter:{x:number,y:number}, unitCenters:Array<{x:number,y:number}>, unitCentersX:number[], halfUnit:boolean, width:number, height:number}}
@@ -73,7 +53,7 @@ export function layoutLineup(ratio, count) {
     unitCenters,
     unitCentersX: unitCenters.map((c) => c.x),
     halfUnit,
-    width: LANE_WIDTH,
+    width: Math.max(LANE_WIDTH, unitDiameter * count),
     height: bigRadius * 2 + ROW_GAP + unitDiameter,
   };
 }
@@ -90,8 +70,9 @@ export class SizeCompareScene {
    * @param {Function} [opts.createRenderer] - Injected for tests (no WebGL in jsdom).
    * @param {THREE.TextureLoader} [opts.textureLoader]
    */
-  constructor({ canvas, reducedMotion = false, createRenderer, textureLoader } = {}) {
+  constructor({ canvas, reducedMotion = false, createRenderer, textureLoader, surfaces } = {}) {
     this.canvas = canvas;
+    this._surfaces = surfaces;
     this.reducedMotion = Boolean(reducedMotion);
     this._loader = textureLoader || new THREE.TextureLoader();
     this._disposed = false;
@@ -133,20 +114,28 @@ export class SizeCompareScene {
       this._sphere(row.big, layout.bigRadius, layout.bigCenter, BIG_SEGMENTS),
     );
 
-    // One mesh per unit rather than an InstancedMesh: the row tops out at
-    // MAX_COUNT (120) low-poly spheres, which is nothing next to the belts, and
-    // individual meshes keep the half-body case a plain scale rather than a
-    // special instanced path.
-    for (let i = 0; i < layout.unitCenters.length; i += 1) {
-      const isHalf = layout.halfUnit && i === layout.unitCenters.length - 1;
-      const mesh = this._sphere(row.small, layout.unitRadius, layout.unitCenters[i], UNIT_SEGMENTS);
-      // A literal half body: scaled on X only, so it still spans half a slot and
-      // the row's total width keeps matching the count.
-      if (isHalf) mesh.scale.x = 0.5;
-      this._group.add(mesh);
+    const units = this._sphere(row.small, layout.unitRadius, { x: 0, y: 0 }, UNIT_SEGMENTS);
+    const whole = Math.floor(row.count);
+    const group = new THREE.InstancedMesh(units.geometry, units.material, whole);
+    const matrix = new THREE.Matrix4();
+    for (let i = 0; i < whole; i++) {
+      const { x, y } = layout.unitCenters[i];
+      group.setMatrixAt(i, matrix.makeTranslation(x, y, 0));
     }
+    this._group.add(group);
+    if (layout.halfUnit) {
+      // An amber half-width ruler tick, never a squeezed sphere.
+      const { x, y } = layout.unitCenters.at(-1);
+      const tick = new THREE.Mesh(
+        new THREE.PlaneGeometry(layout.unitRadius, layout.unitRadius * .18),
+        new THREE.MeshBasicMaterial({ color: 0xffda82 })
+      );
+      tick.position.set(x, y, 0);
+      this._group.add(tick);
+    }
+    this._group.position.x = -(layout.width - LANE_WIDTH) / 2;
 
-    // Centre the stack vertically; it is already centred on x = 0 by layout.
+    // Centre the stack vertically.
     this._group.position.y = (layout.bigRadius * 2 + ROW_GAP + layout.unitRadius * 2) / 2 - layout.bigRadius;
     this.resize();
     if (!this.reducedMotion) this.start();
@@ -173,7 +162,7 @@ export class SizeCompareScene {
           material.color.set(0xffffff);
           material.needsUpdate = true;
           this._textures.push(texture);
-          this.renderFrame();
+          if (this._raf == null) this.renderFrame();
         },
         undefined,
         () => {}, // missing texture: keep the colour, say nothing
@@ -181,7 +170,7 @@ export class SizeCompareScene {
     }
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, segments, segments), material);
     mesh.position.set(center.x, center.y, 0);
-    this._spin.push(mesh);
+    if (segments === BIG_SEGMENTS) this._spin.push(mesh);
     return mesh;
   }
 
@@ -240,6 +229,7 @@ export class SizeCompareScene {
   _clearGroup() {
     for (const child of [...this._group.children]) {
       this._group.remove(child);
+      if (child.isInstancedMesh) child.dispose();
       child.geometry?.dispose();
       child.material?.dispose();
     }
@@ -252,8 +242,10 @@ export class SizeCompareScene {
     this._clearGroup();
     for (const texture of this._textures) texture.dispose();
     this._textures = [];
-    // Frees the GPU context. The overlay builds a fresh one next time it opens,
-    // which is what keeps the app back at one live context while it is closed.
+    const gl = this._surfaces && this.renderer.getContext();
+    if (gl) this.renderer.resetState();
     this.renderer.dispose();
+    if (gl) this._surfaces.release(this.canvas, gl);
+    else this.renderer.forceContextLoss?.();
   }
 }

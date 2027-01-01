@@ -12,6 +12,13 @@
 // the new date and the next refresh simply reads it) and what keeps the earned
 // state honest right after an award.
 
+import { openDialog, closeDialog } from '../ui/dialog.js';
+import { comparisonRows } from './SizeCompare.js';
+import { tripSpeechKo } from './RocketTrip.js';
+import { DISCOVERIES, discoveryCard } from './discoveries.js';
+import { cancel as cancelSpeech, speak, speakBody } from '../audio/tts.js';
+import { LABS } from './labData.js';
+import { BODIES, icon, orb } from '../ui/visuals.js';
 import { MISSION_CATALOG } from './missions.js';
 import { STR } from '../ui/strings.js';
 
@@ -40,10 +47,6 @@ export class StickerBook {
 
     injectStyles(doc);
     this._build();
-    this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this._open) this.close();
-    };
-    doc.addEventListener('keydown', this._onKeyDown);
     this.refresh();
   }
 
@@ -51,14 +54,19 @@ export class StickerBook {
     return this._open;
   }
 
-  open() {
+  open(page = 'today') {
     this.refresh();
+    this._showPage(page);
     this._open = true;
     this.el.hidden = false;
+    openDialog(this.el, () => this.close());
   }
 
   close() {
+    if (!this._open) return;
     this._open = false;
+    closeDialog(this.el);
+    cancelSpeech();
     this.el.hidden = true;
   }
 
@@ -76,19 +84,41 @@ export class StickerBook {
       ...missions.map((mission) => {
         const li = this.doc.createElement('li');
         li.className = `sticker-mission${mission.done ? ' sticker-mission--done' : ''}`;
-        li.textContent = `${mission.emoji} ${mission.promptKo}`;
+        const button = this.doc.createElement('button');
+        button.className = 'mission-start';
+        const label = this.doc.createElement('span');
+        label.textContent = mission.promptKo;
+        const picture = this.doc.createElement('span');
+        picture.setAttribute('aria-hidden','true');
+        picture.textContent = mission.emoji + ' ';
+        button.innerHTML = icon(mission.done ? 'check' : 'sound');
+        button.prepend(picture, label);
+        button.addEventListener('click', () => {
+          if (this.onMission) {
+            this.close();
+            this.onMission(mission);
+          } else {
+            speak(mission.promptKo);
+          }
+        });
+        li.append(button);
         return li;
       })
     );
     this._dayComplete.hidden = !(engine && engine.isDayComplete());
 
+    const ids = (this.store?.discoveries?.() ?? []).filter(id => Object.hasOwn(DISCOVERIES,id));
+    this._observations.replaceChildren(...ids.map(id => this._observation(id)));
+    this._empty.hidden = ids.length > 0;
+    this._count.textContent = `내 스티커 ${this.catalog.filter(m => this.store?.hasSticker(m.sticker)).length} / ${this.catalog.length}`;
     this._grid.replaceChildren(
       ...this.catalog.map((mission) => {
         const earned = Boolean(this.store?.hasSticker(mission.sticker));
-        const tile = this.doc.createElement('span');
+        const tile = this.doc.createElement(earned ? 'button' : 'span');
         tile.className = `sticker-tile${earned ? '' : ' sticker-tile--locked'}`;
         tile.dataset.sticker = mission.sticker;
-        tile.setAttribute('role', 'img');
+        if (!earned) tile.setAttribute('role', 'img');
+        else tile.addEventListener('click',() => this._showMemory(mission,tile));
         // A locked tile still shows WHICH sticker it is: that is the hint the
         // mission list repeats, not a spoiler.
         tile.setAttribute(
@@ -102,9 +132,94 @@ export class StickerBook {
 
     const done = missions.filter((mission) => mission.done).length;
     this._badge.textContent = `${done}/${missions.length}`;
+    this.toggleBtn.setAttribute('aria-label', `${STR.playStickerBookOpen} ${this._badge.textContent}`);
   }
 
-  /** Follow the rest of the solar chrome on a view switch. */
+  _observation(id) {
+    const { title, body } = DISCOVERIES[id];
+    const entry = this.doc.createElement('div');
+    entry.className = 'observation-entry';
+    const card = discoveryCard(id,this.doc,{album:true});
+    const again = this.doc.createElement('button');
+    again.className = 'observation-again';
+    again.dataset.discovery = id;
+    again.innerHTML = icon('play') + '다시 해 보기';
+    again.setAttribute('aria-label',title + ' 다시 해 보기');
+    again.onclick = () => {
+      this.close();
+      if (id === 'light') this.onStars?.();
+      else if (Object.hasOwn(LABS,id)) this.onLab?.(id);
+      else this.onCompare?.(body);
+    };
+    entry.append(card,again);
+    return entry;
+  }
+
+  _showPage(id) {
+    for (const page of this._pages) page.hidden = page.dataset.page !== id;
+    for (const tab of this._tabs) tab.setAttribute('aria-pressed',String(tab.dataset.page === id));
+    this._detail.hidden = true;
+    this._panel.scrollTop = 0;
+  }
+
+  _showMemory(mission,tile) {
+    const { body, story } = this.store.memory?.(mission.sticker) ?? {};
+    const predicate = mission.predicate;
+    const key = Object.hasOwn(BODIES, body) ? body : predicate.body ?? predicate.bodies?.[0] ??
+      (predicate.type === 'view' ? 'earth' : 'moon');
+    const data = BODIES[key];
+    if (!data) return;
+    const index = data.factsKo[story] ? story : 0;
+    const sentence = predicate.action === 'rocket-arrived' ? tripSpeechKo(key)
+      : predicate.action === 'size-compare' ? comparisonRows(key, data)[0]?.factKo : null;
+    const play = () => sentence ? speak(sentence) : speakBody(data,index);
+    const detail = this._detail;
+    detail.hidden = false;
+    detail.innerHTML = `
+      <button class="memory-back">${icon('back')}스티커로</button>
+      <h3></h3><p></p>
+      <div class="memory-controls">
+        <button class="memory-replay play-btn">${icon('sound')}다시 듣기</button>
+        <button class="memory-revisit play-btn primary">다시 탐험</button>
+      </div>`;
+    const title = detail.querySelector('h3');
+    title.append(orb(key,this.doc),data.nameKo);
+    detail.querySelector('p').textContent = sentence || data.factsKo[index];
+    detail.querySelector('.memory-back').onclick = () => {
+      cancelSpeech();
+      this._showPage('album');
+      tile.focus();
+    };
+    detail.querySelector('.memory-replay').onclick = play;
+    detail.querySelector('.memory-revisit').onclick = () => {
+      this.close();
+      this.onRevisit?.(key,predicate.action);
+    };
+    for (const page of this._pages) page.hidden = true;
+    this._panel.scrollTop = 0;
+    detail.querySelector('.memory-back').focus({preventScroll:true});
+    play();
+  }
+
+  announce(mission) {
+    this._notice?.remove();
+    clearTimeout(this._timer);
+    const notice = this.doc.createElement('output');
+    notice.className = 'discovery-notice';
+    notice.setAttribute('role','status');
+    notice.textContent = mission.emoji + (mission.awarded ? '  새 스티커를 받았어요!' : '  다시 발견했어요!');
+    const dialog = this.doc.querySelector('.sizecompare-panel,.rockettrip-panel');
+    if (dialog) {
+      notice.classList.add('in-dialog');
+      notice.textContent = mission.awarded ? '⭐ 새 스티커!' : '⭐ 다시 발견!';
+      (dialog.querySelector('.play-heading') ?? dialog).append(notice);
+    } else {
+      this.doc.body.append(notice);
+    }
+    this._notice = notice;
+    this._timer = setTimeout(() => notice.remove(), 2600);
+  }
+
   setVisible(visible) {
     const display = visible ? '' : 'none';
     this.toggleBtn.style.display = display;
@@ -112,7 +227,9 @@ export class StickerBook {
   }
 
   dispose() {
-    this.doc.removeEventListener('keydown', this._onKeyDown);
+    this._notice?.remove();
+    clearTimeout(this._timer);
+    this.close();
     this.el.remove();
     this.toggleBtn.remove();
   }
@@ -144,7 +261,7 @@ export class StickerBook {
 
     const close = doc.createElement('button');
     close.className = 'sticker-book-close';
-    close.textContent = '×';
+    close.innerHTML = icon('close');
     close.setAttribute('aria-label', STR.playClose);
     close.addEventListener('click', () => this.close());
 
@@ -159,14 +276,63 @@ export class StickerBook {
     this._grid = doc.createElement('div');
     this._grid.className = 'sticker-grid';
 
-    panel.append(
-      close,
-      heading(doc, 'h3', 'sticker-section-title', STR.playMissionsTitle),
-      this._missionList,
-      this._dayComplete,
-      heading(doc, 'h3', 'sticker-section-title', STR.playStickerBookTitle),
-      this._grid
-    );
+    const shelf = doc.createElement('div');
+    shelf.className = 'lab-shelf';
+    for (const [id, title, body] of [
+      ['mars', '빨간 행성 찾기','mars'],
+      ...Object.entries(LABS).map(([id, lab]) => [id,lab.title,lab.body]),
+      ['light','빛 여행','proxima'],
+    ]) {
+      const button = doc.createElement('button');
+      button.dataset.lab = id;
+      button.append(orb(body,doc),title);
+      button.onclick = () => {
+        this.close();
+        if (id === 'mars') this.onMission?.(MISSION_CATALOG.find(m => m.id === 'find-red'));
+        else if (id === 'light') this.onStars?.();
+        else this.onLab?.(id);
+      };
+      shelf.append(button);
+    }
+
+    const header = doc.createElement('header');
+    header.className = 'play-heading book-header';
+    header.append(close);
+    this._panel = panel;
+    this._pages = [];
+    this._tabs = [];
+    panel.append(header);
+    for (const [id, label] of [['today','오늘'],['play','실험'],['album','도감']]) {
+      const tab = doc.createElement('button');
+      tab.className = 'book-tab';
+      tab.dataset.page = id;
+      tab.textContent = label;
+      tab.onclick = () => {
+        cancelSpeech();
+        this._showPage(id);
+      };
+      this._tabs.push(tab);
+      header.append(tab);
+      const page = doc.createElement('section');
+      page.className = 'book-page';
+      page.dataset.page = id;
+      tab.setAttribute('aria-controls',page.id = 'book-' + id);
+      this._pages.push(page);
+      panel.append(page);
+    }
+    const [daily,play,album] = this._pages;
+    const title = (text) => heading(doc, 'h2','sticker-section-title',text);
+    daily.append(title(STR.playMissionsTitle), this._missionList, this._dayComplete);
+    play.append(title('언제든 하는 실험'),shelf);
+    this._observations = doc.createElement('div');
+    this._observations.className = 'observation-grid';
+    this._empty = heading(doc, 'p','album-empty','실험을 마치면 뒤집어 볼 수 있는 스티커가 여기에 모여요.');
+    this._count = title('내 스티커');
+    album.append(title('관찰 도감'), this._empty,this._observations,this._count,this._grid);
+    this._detail = doc.createElement('section');
+    this._detail.className = 'memory-card';
+    panel.append(this._detail);
+    this._showPage('today');
     this.el.appendChild(panel);
 
     doc.body.append(this.toggleBtn, this.el);

@@ -51,6 +51,7 @@ const VERT = /* glsl */ `
   uniform float uTime;
   varying vec3 vWorldPos;
   varying float vUp;
+  varying float vArc;
   // cheap value noise
   float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   float noise(vec2 p){
@@ -62,10 +63,12 @@ const VERT = /* glsl */ `
   void main(){
     vUp = uv.y;
     vec3 p = position;
-    float wave = noise(vec2(uv.x * 6.0 + uTime * 0.3, uv.y * 2.0));
-    // displace horizontally for a dancing-ripple curtain; stronger toward the top.
-    p.x += (wave - 0.5) * 8.0 * uv.y;
-    p.z += (noise(vec2(uv.x * 4.0 - uTime * 0.2, uv.y)) - 0.5) * 8.0 * uv.y;
+    // Circular coordinates give both ends of the mesh identical noise.
+    vArc = uv.x * 6.2831853;
+    vec2 ring = vec2(cos(vArc),sin(vArc));
+    float wave = noise(5.0 * ring + vec2(uTime * .28, 0.0));
+    float folds = noise(11.0 * ring - vec2(0.0, uTime * .36));
+    p.xz += ring * ((wave - .5) * 9.0 + (folds - .5) * 4.0) * uv.y;
     vec4 world = modelMatrix * vec4(p, 1.0);
     vWorldPos = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
@@ -73,9 +76,11 @@ const VERT = /* glsl */ `
 `;
 
 const FRAG = /* glsl */ `
+  uniform float uTime;
   uniform vec3 uSunDir;
   varying vec3 vWorldPos;
   varying float vUp;
+  varying float vArc;
   void main(){
     // vUp is uv.y (always written as 0..1 in the vertex buffer), but perspective-
     // correct varying interpolation can still hand the fragment stage a value a
@@ -90,7 +95,12 @@ const FRAG = /* glsl */ `
     float vUpC = clamp(vUp, 0.0, 1.0);
     // green core -> magenta/violet tips
     vec3 col = mix(vec3(0.1, 1.0, 0.4), vec3(0.7, 0.2, 1.0), pow(vUpC, 1.5));
-    float alpha = (1.0 - vUpC) * 0.65; // fade out toward the top
+    // A soft base and separate, undulating rays keep the polar light
+    // translucent even at the near edge of the globe.
+    float arc = vArc + .018 * sin(uTime + 4.0 * vArc);
+    float rays = .65 + .22 * sin(arc * 25.0) + .13 * sin(arc * 69.0);
+    float height = .74 + .12 * sin(arc * 9.0 + uTime) + .13 * sin(arc * 17.0);
+    float alpha = smoothstep(.0,.19,vUpC) * (1.0 - smoothstep(.18,height,vUpC)) * rays * .74;
     // night-side only: invisible on the sun-facing hemisphere.
     float night = clamp(-dot(normalize(vWorldPos), normalize(uSunDir)), 0.0, 1.0);
     gl_FragColor = vec4(col * night, alpha * night);

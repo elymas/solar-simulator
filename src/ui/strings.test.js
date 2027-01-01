@@ -48,7 +48,7 @@ describe('STR completeness (REQ-KIDS-103)', () => {
     expect(STR.listDividerComet).toBe('혜성'); // REQ-EVT-103 names it verbatim
     expect(STR.listDividerBelt).toBe('띠');
     expect(STR.timeSpeed).toBe('속도');
-    expect(STR.timeDate).toBe('날짜');
+    expect(STR.timeDate).toBe('모형 날짜');
   });
 
   it('defines every InfoPanel key the follow-up task consumes', () => {

@@ -99,7 +99,7 @@ export class EarthRig {
 
     this.earth = new THREE.Mesh(geometry, material);
     this.earth.name = 'earth';
-    this.earth.rotation.z = THREE.MathUtils.degToRad(23.44); // axial tilt
+    this.earth.rotation.set(0, 0, THREE.MathUtils.degToRad(23.44), 'ZXY');
     this.group.add(this.earth);
   }
 
@@ -157,13 +157,16 @@ export class EarthRig {
    * @param {number} [daysPerSecond] - Sim days advanced per real second.
    */
   update(delta, daysPerSecond = 1) {
-    const days = delta * daysPerSecond;
-    // Earth spin (rad/day) so the terminator sweeps under the fixed sun.
+    this.setTime((this._days ?? 0) + delta * daysPerSecond);
+  }
+
+  setTime(days) {
+    this._days = days;
     const earthSpin = (2 * Math.PI) / (EARTH_RIG.earthRotationPeriodHours / 24);
-    this.earth.rotation.y += earthSpin * days;
-    this.clouds.rotation.y += earthSpin * days * 1.05;
-    // Moon orbit (rad/day).
-    this.moonPivot.rotation.y += ((2 * Math.PI) / EARTH_RIG.moonOrbitalPeriodDays) * days;
+    this.earth.rotation.y = earthSpin * days;
+    // Clouds are Earth children and already inherit the surface rotation.
+    this.clouds.rotation.y = earthSpin * days * .05;
+    this.moonPivot.rotation.y = ((2 * Math.PI) / EARTH_RIG.moonOrbitalPeriodDays) * days;
   }
 
   /**

@@ -8,7 +8,7 @@
 // serializable and lets later SPECs add mission types by EMITTING a new event —
 // SPEC-EVENTS-001 alignments and SPEC-EARTH-003 showers need no engine change.
 
-import { STAR_DATA } from '../planets/planetData.js';
+import { NEARBY_STARS, MOON_DATA, STAR_DATA } from '../planets/planetData.js';
 
 /**
  * How many missions a child gets per real calendar day (plan.md §A.4).
@@ -31,7 +31,7 @@ export const MISSIONS_PER_DAY = 5;
 export const MISSION_CATALOG = [
   {
     id: 'find-rings',
-    promptKo: '고리가 있는 행성을 찾아보세요!',
+    promptKo: '커다란 고리가 또렷한 행성을 찾아보세요!',
     predicate: { type: 'select', bodies: ['saturn'] },
     sticker: 'rings',
     emoji: '🪐',
@@ -97,7 +97,7 @@ export const MISSION_CATALOG = [
     // Every star in the sky counts, so the catalog reads the star table rather
     // than freezing a list that would silently rot when a star is added.
     promptKo: '반짝이는 별을 눌러 보세요!',
-    predicate: { type: 'select', bodies: Object.keys(STAR_DATA) },
+    predicate: { type: 'select', bodies: [...Object.keys(STAR_DATA), ...Object.keys(NEARBY_STARS)] },
     sticker: 'star',
     emoji: '⭐',
   },
@@ -167,7 +167,7 @@ export const MISSION_CATALOG = [
   },
   {
     id: 'find-ice-moon',
-    promptKo: '얼음으로 덮인 위성을 찾아보세요!',
+    promptKo: '목성을 도는 얼음 위성 유로파를 찾아보세요!',
     predicate: { type: 'select', bodies: ['europa'] },
     sticker: 'ice-moon',
     emoji: '🤍',
@@ -201,7 +201,7 @@ export const MISSION_CATALOG = [
     // Earth view instead of the info panel (SolarSystemView._select), so its 크기
     // 비교 button never renders — and Earth's only reference body is the Sun, so
     // that lineup would be the exact row compare-sun already shows. Every moon's
-    // lineup, by contrast, measures Earth: "달 3개 반을 나란히 놓으면 지구 폭이에요!".
+    // lineup, by contrast, measures Earth: "달 4개를 놓으면 지구보다 조금 길어요!".
     // So the mission keeps its subject (how big Earth is) and moves to the body a
     // child can actually open, and the prompt names that body — a five-year-old
     // cannot infer "tap the Moon" from "compare Earth".
@@ -243,7 +243,67 @@ export const MISSION_CATALOG = [
  * @returns {Array} up to `count` catalog entries; fewer if the catalog is shorter
  */
 export function missionsForDate(dateString, catalog = MISSION_CATALOG, count = MISSIONS_PER_DAY) {
-  return seededShuffle(catalog, String(dateString)).slice(0, count);
+  const day = Number.isFinite(Date.parse(dateString)) && /^\d{4}-\d{2}-\d{2}$/.test(dateString)
+    ? (Date.parse(dateString) - START_DATE) / DAY_MS : -1;
+  if (catalog !== MISSION_CATALOG || count !== MISSIONS_PER_DAY || day < 0 || !Number.isInteger(day)) {
+    return seededShuffle(catalog, String(dateString)).slice(0, count);
+  }
+  // This is a calendar, independent of which days a family opened the app.
+  // The seed is the final day of the old calendar, including across New Year.
+  for (let i = calendar.length; i <= day; i++) {
+    const iso = new Date(START_DATE + i * DAY_MS).toISOString().slice(0,10);
+    const previous = calendar[i-1] ?? lastLegacyDay;
+    const choices = seededShuffle(rotation,iso).filter(m => !previous.includes(m));
+    const first = choices.find(m => !action(m) && !requiresSatellite(m));
+    const today = [first, choices.find(action)];
+    for (const m of choices) {
+      if (today.length === MISSIONS_PER_DAY) break;
+      if (m === first || action(m) || (earth(m) && today.some(earth))) continue;
+      today.push(m);
+    }
+    calendar.push(today);
+  }
+  return calendar[day].slice();
+}
+
+const DAY_MS = 86400000;
+const START_DATE = Date.UTC(2027,0,1);
+export const CALENDAR_VERSION = 2;
+// Freeze membership and order as well as the transition date. Future additions
+// can appear in free play without reshuffling a day already in the calendar.
+const rotationIds = [
+  'find-rings', 'find-red', 'find-biggest', 'visit-moon', 'earth-home',
+  'rocket-any', 'compare-sun', 'earth-view', 'find-dwarf', 'watch-star',
+  'find-hottest', 'find-closest-to-sun', 'find-tilted', 'find-farthest', 'find-sun',
+  'find-comet', 'find-asteroid-belt', 'find-kuiper-belt', 'find-ice-moon', 'find-biggest-moon',
+  'find-mars-moons', 'find-titan', 'compare-earth', 'rocket-moon', 'rocket-mars',
+];
+const byId = new Map(MISSION_CATALOG.map(m => [m.id, m]));
+const rotation = rotationIds.map(id => byId.get(id));
+const calendar = [];
+const lastLegacyDay = seededShuffle(rotation, '2026-12-31').slice(0,MISSIONS_PER_DAY);
+const satellites = new Set(Object.values(MOON_DATA).flat().map(m => m.key));
+const action = (m) => m.predicate.type === 'action';
+const earth = (m) => m.id === 'earth-home' || m.id === 'earth-view';
+function requiresSatellite({predicate}) {
+  const bodies = predicate.bodies ?? (predicate.body ? [predicate.body] : []);
+  return bodies.length > 0 && bodies.every(key => satellites.has(key));
+}
+
+function assignedMissions(store, date, catalog, count) {
+  if (catalog !== MISSION_CATALOG || count !== MISSIONS_PER_DAY || Date.parse(date) < START_DATE) {
+    return missionsForDate(date, catalog, count);
+  }
+  const pinned = store.planOn?.(date);
+  if (pinned?.length === count && new Set(pinned).size === count && pinned.every(id => byId.has(id))) {
+    return pinned.map(id => byId.get(id));
+  }
+  const completed = store.completedOn(date);
+  const legacy = seededShuffle(rotation, date).slice(0, count);
+  const keep = completed.length > 0 && completed.every(id => legacy.some(m => m.id === id));
+  const today = keep ? legacy : missionsForDate(date, catalog, count);
+  store.pinPlan?.(date, today.map(m => m.id), keep ? 1 : CALENDAR_VERSION);
+  return today;
 }
 
 // @MX:NOTE: [AUTO] FNV-1a over the date string seeds a mulberry32 PRNG driving a
@@ -297,7 +357,7 @@ export function createMissionEngine({
   catalog = MISSION_CATALOG,
   count = MISSIONS_PER_DAY,
 }) {
-  const missions = missionsForDate(date, catalog, count);
+  const missions = assignedMissions(store, date, catalog, count);
 
   const isDone = (mission) => store.completedOn(date).includes(mission.id);
 

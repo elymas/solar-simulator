@@ -1,15 +1,23 @@
 // Complete planetary data for the Solar System simulator
 // All distances in AU, radii in km, periods in Earth days, tilts in degrees
 
+// Shown before any solar observation (also used by the eclipse viewer).
+export const SUN_SAFETY_KO = '진짜 태양은 맨눈으로 직접 보지 않아요. 여기서 함께 살펴봐요.';
+
+// NASA JPL https://ssd.jpl.nasa.gov/sats/discovery.html
+export const MOON_COUNT_AS_OF = '2027-01-01';
+
+// The starting phases spread the *model* out for exploration. They are
+// independent of the dates in the real eclipse catalogue.
 export const PLANET_DATA = {
   sun: {
     name: 'Sun',
     nameKo: '\ud0dc\uc591',
     emoji: '☀️',
     factsKo: [
+      SUN_SAFETY_KO,
       '태양은 스스로 빛나는 별이에요.',
       '태양이 있어서 지구가 따뜻해요.',
-      '절대 맨눈으로 오래 보면 안 돼요!',
     ],
     sizeComparisonKo: '태양 지름은 지구 109개를 나란히 놓은 만큼이에요!',
     radius: 696350,
@@ -20,6 +28,7 @@ export const PLANET_DATA = {
     axialTilt: 7.25,
   },
   mercury: {
+    phaseDeg: 142,
     name: 'Mercury',
     nameKo: '\uc218\uc131',
     emoji: '🌑',
@@ -42,13 +51,14 @@ export const PLANET_DATA = {
     moons: 0,
   },
   venus: {
+    phaseDeg: 280,
     name: 'Venus',
     nameKo: '\uae08\uc131',
     emoji: '🟡',
     factsKo: [
       '구름에 싸여 있어서 하얗게 보여요.',
       '태양계에서 가장 뜨거운 행성이에요.',
-      '저녁 하늘에서 가장 밝게 빛나요.',
+      '해가 진 뒤 서쪽 하늘에서 밝게 보일 때가 있어요.',
     ],
     sizeComparisonKo: '금성은 지구와 크기가 거의 같은 쌍둥이예요!',
     radius: 6052,
@@ -64,6 +74,7 @@ export const PLANET_DATA = {
     moons: 0,
   },
   earth: {
+    phaseDeg: 78,
     name: 'Earth',
     nameKo: '\uc9c0\uad6c',
     emoji: '🌍',
@@ -86,6 +97,7 @@ export const PLANET_DATA = {
     moons: 1,
   },
   mars: {
+    phaseDeg: 186,
     name: 'Mars',
     nameKo: '\ud654\uc131',
     emoji: '🔴',
@@ -94,7 +106,7 @@ export const PLANET_DATA = {
       '태양계에서 가장 큰 화산이 있어요.',
       '로봇 탐사차가 화성을 달리고 있어요.',
     ],
-    sizeComparisonKo: '화성은 지구의 절반 크기예요!',
+    sizeComparisonKo: '화성의 지름은 지구의 절반보다 조금 길어요!',
     radius: 3396,
     displayRadius: 5,
     distance: 1.524,
@@ -108,6 +120,7 @@ export const PLANET_DATA = {
     moons: 2,
   },
   jupiter: {
+    phaseDeg: 37,
     name: 'Jupiter',
     nameKo: '\ubaa9\uc131',
     emoji: '🟠',
@@ -127,18 +140,19 @@ export const PLANET_DATA = {
     eccentricity: 0.0489,
     inclination: 1.3,
     color: 0xc8a55a,
-    moons: 95,
+    moons: 115,
   },
   saturn: {
+    phaseDeg: 251,
     name: 'Saturn',
     nameKo: '\ud1a0\uc131',
     emoji: '🪐',
     factsKo: [
       '커다랗고 아름다운 고리를 두르고 있어요.',
-      '고리는 얼음 조각으로 만들어졌어요.',
+      '고리에는 얼음 조각이 아주 많아요.',
       '물에 넣으면 둥둥 뜰 만큼 가벼워요.',
     ],
-    sizeComparisonKo: '지구 9개를 나란히 놓으면 토성 폭이에요!',
+    sizeComparisonKo: '지구 9개 반을 놓으면 토성의 폭과 비슷해요!',
     radius: 60268,
     displayRadius: 24,
     distance: 9.537,
@@ -149,12 +163,13 @@ export const PLANET_DATA = {
     eccentricity: 0.0565,
     inclination: 2.49,
     color: 0xe8d088,
-    moons: 146,
+    moons: 293,
     hasRings: true,
     ringInner: 66900,
     ringOuter: 140000,
   },
   uranus: {
+    phaseDeg: 125,
     name: 'Uranus',
     nameKo: '\ucc9c\uc655\uc131',
     emoji: '🧊',
@@ -174,15 +189,16 @@ export const PLANET_DATA = {
     eccentricity: 0.0457,
     inclination: 0.77,
     color: 0x88ccdd,
-    moons: 28,
+    moons: 29,
   },
   neptune: {
+    phaseDeg: 312,
     name: 'Neptune',
     nameKo: '\ud574\uc655\uc131',
     emoji: '🔵',
     factsKo: [
       '태양에서 가장 멀리 있는 행성이에요.',
-      '바다처럼 짙은 파란색이에요.',
+      '천왕성과 비슷하게 초록빛이 살짝 도는 파란색이에요.',
       '바람이 아주 빠르게 부는 곳이에요.',
     ],
     sizeComparisonKo: '지구 4개를 나란히 놓으면 해왕성 폭이에요!',
@@ -204,6 +220,7 @@ export const PLANET_DATA = {
   // distanceDisplay follows the existing symbolic scale: Ceres in the belt
   // (Mars 300 < 400 < Jupiter 450), the four TNOs beyond Neptune (850).
   ceres: {
+    phaseDeg: 56,
     name: 'Ceres',
     nameKo: '세레스',
     emoji: '🪨',
@@ -228,6 +245,7 @@ export const PLANET_DATA = {
     discoveryYear: 1801,
   },
   pluto: {
+    phaseDeg: 315,
     name: 'Pluto',
     nameKo: '명왕성',
     emoji: '🤍',
@@ -252,6 +270,7 @@ export const PLANET_DATA = {
     discoveryYear: 1930,
   },
   haumea: {
+    phaseDeg: 141,
     name: 'Haumea',
     nameKo: '하우메아',
     emoji: '🥚',
@@ -276,6 +295,7 @@ export const PLANET_DATA = {
     discoveryYear: 2004,
   },
   makemake: {
+    phaseDeg: 191,
     name: 'Makemake',
     nameKo: '마케마케',
     emoji: '🟤',
@@ -300,11 +320,12 @@ export const PLANET_DATA = {
     discoveryYear: 2005,
   },
   eris: {
+    phaseDeg: 8,
     name: 'Eris',
     nameKo: '에리스',
     emoji: '❄️',
     factsKo: [
-      '태양계에서 가장 멀리 있는 왜소행성이에요.',
+      '태양에서 아주 멀리 있는 왜소행성이에요.',
       '얼음으로 덮여서 아주 반짝여요.',
       '여기서 1년은 지구의 558년이에요.',
     ],
@@ -332,31 +353,18 @@ export const PLANET_DATA = {
   // (azimuth/elevation placement, no period). category:'comet' marks it for the
   // UI the same way category:'dwarf' marks the five above.
   //
-  // DISPLAY SCALING — two numbers are scaled, both deliberately:
-  //
-  //   a: real 17.8 AU -> 700 display units, putting it on the same symbolic
-  //      scale as every other body here (Mercury 80 ... Eris 1150). The real
-  //      eccentricity is kept, so the shape falls out of it: perihelion
-  //      q = a(1-e) = 23.1 dives well inside Mercury's 80, qualitatively
-  //      matching real Halley's sub-Venus perihelion, and aphelion
-  //      Q = a(1+e) = 1376.9 reaches beyond Eris's 1150, matching its real
-  //      beyond-Neptune aphelion. That dive and retreat is the whole reason to
-  //      draw this body.
-  //
-  //   T: real 76 years -> 7.6 simulation years (2775.9 days). Every other body
-  //      keeps its real period; Halley alone is divided by 10, because at the
-  //      real period a child never sees a perihelion pass at kid-typical
-  //      simulation speeds — the pass would be off-screen behind hours of
-  //      waiting. The cost is that Halley's phase relative to the planets is
-  //      not physical. Accepted: the dive is the lesson, the phase is not.
+  // 76 Earth years, on the same clock as all the planets. Use a gentler
+  // ellipse for the diagram so the nucleus clears the enlarged Sun, with
+  // perihelion between Mercury and Venus. The factual eccentricity is also
+  // used to solve the timing. https://science.nasa.gov/solar-system/comets/1p-halley/
   halley: {
     name: "Halley's Comet",
     nameKo: '핼리 혜성',
     emoji: '☄️',
     factsKo: [
-      '76년에 한 번 지구 곁으로 찾아와요.',
+      '태양을 한 바퀴 도는 데 약 76년이 걸려요.',
       '태양에 가까워지면 긴 꼬리가 자라나요.',
-      '꼬리는 언제나 태양 반대쪽으로 뻗어요.',
+      '곧은 꼬리는 태양 반대쪽으로 뻗어요.',
     ],
     sizeComparisonKo: '핼리 혜성의 얼음덩어리는 커다란 산만 해요!',
     category: 'comet',
@@ -364,18 +372,13 @@ export const PLANET_DATA = {
     displayRadius: 2,
     distance: 17.8,
     distanceDisplay: 700,
-    orbitalPeriod: 2775.9,
+    orbitalPeriod: 76 * 365.25,
+    displayEccentricity: 0.84,
     rotationPeriod: 52.8,
     axialTilt: 0,
     eccentricity: 0.967,
     inclination: 162.3,
-    // Orbit-line resolution override. generateOrbitPath samples uniformly in
-    // true anomaly, which at e=0.967 puts its widest chords at the aphelion
-    // apex — exactly where the ellipse is sharpest (curvature radius
-    // a(1-e^2) = 45 units). The shared 128 default cuts that tip flat by ~10
-    // display units, five nucleus diameters of visible facet; 512 brings it
-    // under 1 unit and is still one LineLoop draw call. Comet-only: no other
-    // body is eccentric enough to need it.
+    // Smooth the tight bend at the far end of the display orbit.
     orbitSegments: 512,
     color: 0xcfe6f0,
   },
@@ -436,7 +439,7 @@ export const MOON_DATA = {
         '달에는 공기가 없어요.',
         '사람이 직접 가 본 유일한 다른 세계예요.',
       ],
-      sizeComparisonKo: '달 4개를 나란히 놓으면 지구 폭이에요!',
+      sizeComparisonKo: '달 4개를 놓으면 지구보다 조금 길어요!',
       radius: 1737.4,
       displayRadius: 3,
       distanceFromParent: 384400,
@@ -586,10 +589,17 @@ export const MOON_DATA = {
       key: 'mimas',
       name: 'Mimas',
       nameKo: '\ubbf8\ub9c8\uc2a4',
+      emoji: '👁️',
+      factsKo: [
+        '한쪽에 눈처럼 커다란 구덩이가 있어요.',
+        '토성을 도는 데 지구의 하루도 안 걸려요.',
+        '큰 구덩이의 이름은 허셜이에요.',
+      ],
       radius: 198.2,
       displayRadius: 1.3,
       distanceFromParent: 185539,
-      distanceDisplay: 34,
+      // Keep the seven moons beyond the visible outer ring (2.2 × 24).
+      distanceDisplay: 57,
       orbitalPeriod: 0.942,
       rotationPeriod: 22.608,
       axialTilt: 0,
@@ -610,7 +620,7 @@ export const MOON_DATA = {
       radius: 252.1,
       displayRadius: 1.5,
       distanceFromParent: 237948,
-      distanceDisplay: 40,
+      distanceDisplay: 62,
       orbitalPeriod: 1.37,
       rotationPeriod: 32.885,
       axialTilt: 0,
@@ -621,10 +631,16 @@ export const MOON_DATA = {
       key: 'tethys',
       name: 'Tethys',
       nameKo: '\ud14c\ud2f0\uc2a4',
+      emoji: '🧊',
+      factsKo: [
+        '얼음 땅을 따라 긴 골짜기가 이어져요.',
+        '토성을 도는 얼음 위성이에요.',
+        '오디세우스라는 아주 큰 구덩이도 있어요.',
+      ],
       radius: 531.1,
       displayRadius: 1.8,
       distanceFromParent: 294619,
-      distanceDisplay: 46,
+      distanceDisplay: 67,
       orbitalPeriod: 1.888,
       rotationPeriod: 45.307,
       axialTilt: 0,
@@ -635,10 +651,16 @@ export const MOON_DATA = {
       key: 'dione',
       name: 'Dione',
       nameKo: '\ub514\uc624\ub124',
+      emoji: '❄️',
+      factsKo: [
+        '하얀 줄처럼 보이는 곳은 얼음 절벽이에요.',
+        '사흘이 채 안 되어 토성을 한 바퀴 돌아요.',
+        '얼음 절벽이 구덩이를 가로질러 이어져요.',
+      ],
       radius: 561.4,
       displayRadius: 1.8,
       distanceFromParent: 377396,
-      distanceDisplay: 52,
+      distanceDisplay: 72,
       orbitalPeriod: 2.737,
       rotationPeriod: 65.686,
       axialTilt: 0,
@@ -649,10 +671,16 @@ export const MOON_DATA = {
       key: 'rhea',
       name: 'Rhea',
       nameKo: '\ub808\uc544',
+      emoji: '🧊',
+      factsKo: [
+        '토성의 위성 중에서 두 번째로 커요.',
+        '얼음이 많고 바위도 섞여 있어요.',
+        '햇빛을 받아도 꽁꽁 얼 만큼 추워요.',
+      ],
       radius: 763.8,
       displayRadius: 2,
       distanceFromParent: 527108,
-      distanceDisplay: 60,
+      distanceDisplay: 78,
       orbitalPeriod: 4.518,
       rotationPeriod: 108.42,
       axialTilt: 0.345,
@@ -666,14 +694,14 @@ export const MOON_DATA = {
       emoji: '🍊',
       factsKo: [
         '두꺼운 공기에 싸인 토성의 위성이에요.',
-        '강과 호수가 있는 신기한 곳이에요.',
+        '호수에 액체 메탄과 에탄이 담겨 있어요.',
         '주황색 안개에 덮여 있어요.',
       ],
       sizeComparisonKo: '타이탄은 행성인 수성보다도 커요!',
       radius: 2574.7,
       displayRadius: 3,
       distanceFromParent: 1221870,
-      distanceDisplay: 72,
+      distanceDisplay: 85,
       orbitalPeriod: 15.945,
       rotationPeriod: 382.68,
       axialTilt: 0.3,
@@ -684,10 +712,16 @@ export const MOON_DATA = {
       key: 'iapetus',
       name: 'Iapetus',
       nameKo: '\uc774\uc544\ud398\ud22c\uc2a4',
+      emoji: '🌓',
+      factsKo: [
+        '한쪽은 밝고 다른 쪽은 아주 어두워요.',
+        '토성을 도는 동안 토성 쪽에는 늘 같은 면을 보여 줘요.',
+        '가운데를 따라 높은 산들이 줄지어 있어요.',
+      ],
       radius: 734.5,
       displayRadius: 2,
       distanceFromParent: 3560820,
-      distanceDisplay: 88,
+      distanceDisplay: 94,
       orbitalPeriod: 79.322,
       rotationPeriod: 1903.7,
       axialTilt: 0,
@@ -723,6 +757,12 @@ export const MOON_DATA = {
       key: 'titania',
       name: 'Titania',
       nameKo: '\ud2f0\ud0c0\ub2c8\uc544',
+      emoji: '⚪',
+      factsKo: [
+        '천왕성의 위성 중에서 가장 커요.',
+        '회색 땅에 긴 골짜기가 있어요.',
+        '미란다보다 지름이 세 배 넘게 커요.',
+      ],
       radius: 788.4,
       displayRadius: 2,
       distanceFromParent: 435910,
@@ -737,6 +777,12 @@ export const MOON_DATA = {
       key: 'oberon',
       name: 'Oberon',
       nameKo: '\uc624\ubca0\ub860',
+      emoji: '🌑',
+      factsKo: [
+        '크고 작은 구덩이가 아주 많아요.',
+        '천왕성 둘레를 한 바퀴 도는 데 열사흘이 넘게 걸려요.',
+        '천왕성의 위성 중에서 두 번째로 커요.',
+      ],
       radius: 761.4,
       displayRadius: 1.8,
       distanceFromParent: 583519,
@@ -751,6 +797,12 @@ export const MOON_DATA = {
       key: 'miranda',
       name: 'Miranda',
       nameKo: '\ubbf8\ub780\ub2e4',
+      emoji: '⛰️',
+      factsKo: [
+        '아주 높은 절벽과 깊은 골짜기가 있어요.',
+        '천왕성 둘레를 빙글빙글 돌아요.',
+        '지구보다 물체를 약하게 끌어당겨요.',
+      ],
       radius: 235.8,
       displayRadius: 1.5,
       distanceFromParent: 129390,
@@ -770,7 +822,7 @@ export const MOON_DATA = {
       emoji: '🌫️',
       factsKo: [
         '해왕성 둘레를 거꾸로 도는 위성이에요.',
-        '차가운 얼음 물줄기를 뿜어내요.',
+        '차가운 질소 기체가 솟아올라요.',
         '태양계에서 가장 추운 곳 중 하나예요.',
       ],
       sizeComparisonKo: '트리톤은 명왕성보다 조금 더 커요!',
@@ -789,6 +841,12 @@ export const MOON_DATA = {
       key: 'proteus',
       name: 'Proteus',
       nameKo: '\ud504\ub85c\ud14c\uc6b0\uc2a4',
+      emoji: '🔲',
+      factsKo: [
+        '모서리가 둥근 상자처럼 생겼어요.',
+        '아주 어두운 표면에 구덩이가 많아요.',
+        '탐사선 보이저 2호가 해왕성 곁을 지나며 발견했어요.',
+      ],
       radius: 210,
       displayRadius: 1.5,
       distanceFromParent: 117647,
@@ -803,10 +861,17 @@ export const MOON_DATA = {
       key: 'nereid',
       name: 'Nereid',
       nameKo: '\ub124\ub808\uc774\ub4dc',
+      emoji: '🔭',
+      factsKo: [
+        '해왕성 곁을 길쭉한 길로 돌아요.',
+        '한 바퀴 도는 데 지구의 일 년쯤 걸려요.',
+        '지구에서 망원경으로 처음 발견했어요.',
+      ],
       radius: 170,
       displayRadius: 1.3,
       distanceFromParent: 5513400,
-      distanceDisplay: 35,
+      // 128 × (1 − 0.7512) keeps periapsis outside Triton in the model.
+      distanceDisplay: 128,
       orbitalPeriod: 360.14,
       rotationPeriod: 11.594,
       axialTilt: 7.23,
@@ -945,4 +1010,41 @@ export const STAR_DATA = {
     apparentMagnitude: 15.26,
     absoluteMagnitude: -7.66,
   },
+};
+
+// Nearest neighbours belong to the stellar distance map, never to the
+// compressed solar-orbit scene. Distances use NASA's Sun Facts values.
+// https://science.nasa.gov/sun/facts/
+// https://science.nasa.gov/missions/hubble/hubbles-best-image-of-alpha-centauri-a-and-b/
+export const NEARBY_STARS = {
+  proxima: {
+    name:'Proxima Centauri', nameKo:'프록시마 센타우리', shortName:'프록시마',
+    distance:4.24, color:0xff8057, typeKo:'적색왜성',
+    factsKo:[
+      '지구에서 태양 다음으로 가까운 별이에요.',
+      '지구까지 빛이 오는 데도 사 년이 넘게 걸려요.',
+      '태양보다 작고 붉은 별이에요.',
+    ],
+  },
+  alphaA: {
+    name:'Alpha Centauri A', nameKo:'알파 센타우리 A', shortName:'알파 A',
+    distance:4.37, color:0xffdf88, typeKo:'태양을 닮은 별',
+    factsKo:[
+      '우리 태양과 아주 닮았고 크기는 조금 더 커요.',
+      '짝꿍 별과 함께 한 바퀴 도는 데 약 팔십 년이 걸려요.',
+    ],
+  },
+  alphaB: {
+    name:'Alpha Centauri B', nameKo:'알파 센타우리 B', shortName:'알파 B',
+    distance:4.37, color:0xffb55e, typeKo:'태양보다 작은 별',
+    factsKo:[
+      '우리 태양보다 조금 작은 별이에요.',
+      '짝꿍 별과 함께 두 별 사이의 한 점을 중심으로 돌아요.',
+    ],
+  },
+};
+
+export const LIGHT_STORIES = {
+  moon:'달에서 지구까지 빛이 오는 데 약 일 점 삼 초가 걸려요.',
+  sun:'태양에서 지구까지 빛이 오는 데 약 팔 분이 걸려요.',
 };

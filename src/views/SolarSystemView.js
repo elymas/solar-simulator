@@ -8,17 +8,14 @@ import { InteractionManager } from '../controls/InteractionManager.js';
 import { EventBanner } from '../ui/EventBanner.js';
 import { createSolarBelts } from '../effects/Belts.js';
 import { AlignmentTracker, ALIGNMENT_PLANET_KEYS } from '../utils/alignment.js';
-import { BELT_DATA } from '../planets/planetData.js';
+import { dialogIsOpen } from '../ui/dialog.js';
+import { PLANET_DATA, MOON_DATA, BELT_DATA } from '../planets/planetData.js';
 import { STR } from '../ui/strings.js';
-import { init as initTts, speak, speakBody, cancel as cancelSpeech } from '../audio/tts.js';
-import { init as initSfx, unlockAudio, playFanfare } from '../audio/sfx.js';
+import { init as initTts, speakBody, cancel as cancelSpeech } from '../audio/tts.js';
+import { init as initSfx, unlockAudio } from '../audio/sfx.js';
 import { Celebration, SPARKLE, TWINKLE } from '../effects/Celebration.js';
-import { RocketTrip } from '../play/RocketTrip.js';
-import { SizeCompare } from '../play/SizeCompare.js';
-import { StickerBook } from '../play/StickerBook.js';
-import { createMissionEngine } from '../play/missions.js';
-import { createStickerStore } from '../play/stickers.js';
-import { emitPlayEvent, onPlayEvent } from '../play/playEvents.js';
+import { ExplorerView } from './ExplorerView.js';
+import { emitPlayEvent } from '../play/playEvents.js';
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -33,7 +30,7 @@ const RAD_TO_DEG = 180 / Math.PI;
  * WebGLRenderer + EffectComposer), which ViewManager borrows via getRenderCore()
  * and lends to EarthView — so only one WebGL context ever exists (REQ-385).
  */
-export class SolarSystemView {
+export class SolarSystemView extends ExplorerView {
   /**
    * @param {Object} opts
    * @param {Object} opts.sceneManager - SceneManager (owns renderer/composer/scene/camera/controls).
@@ -59,10 +56,11 @@ export class SolarSystemView {
     createBelts = () => createSolarBelts(),
     createEventBanner = () => new EventBanner(),
     createCelebration = (opts) => new Celebration(opts),
-    createRocket = (opts) => new RocketTrip(opts),
+    createRocket,
     getDate = () => new Date(),
     win = typeof window !== 'undefined' ? window : undefined,
   } = {}) {
+    super({ win, getDate, createRocket });
     this.sceneManager = sceneManager;
     this.planetFactory = planetFactory || new PlanetFactory(sceneManager.scene, sceneManager);
     this._createInfoPanel = createInfoPanel;
@@ -72,25 +70,8 @@ export class SolarSystemView {
     this._createInteraction = createInteraction;
     this._createEventBanner = createEventBanner;
     this._createCelebration = createCelebration;
-    this._createRocket = createRocket;
-    this._getDate = getDate;
-    this._win = win;
-
-    // Play layer (SPEC-PLAY-001 M3/M4/M5), built with the UI in buildUI().
     this._celebration = null;
     this._praise = null;
-    this._rocket = null;
-    this._sizeCompare = null;
-    this._stickerBook = null;
-    this._store = null;
-    this._missions = null;
-    this._missionDate = null;
-    this._unsubscribePlay = null;
-
-    // Alignment detection state (REQ-EVT-304). Both the longitude buffer and the
-    // tracker's result object are allocated once, so the per-frame path writes
-    // numbers into existing memory and allocates nothing — the same rule the
-    // comet tail and the belts follow.
     this._alignment = new AlignmentTracker();
     this._longitudes = new Float64Array(ALIGNMENT_PLANET_KEYS.length);
 
@@ -109,6 +90,7 @@ export class SolarSystemView {
     this._simTime = 0;
     this._timeSpeed = 1;
     this._isPlaying = true;
+    this._trackPosition = new THREE.Vector3();
     this._focusedKey = null;
     // Inactive until onEnter — so a #/earth deep-link, whose solar UI still builds
     // when textures finish loading, keeps that UI hidden behind the Earth view.
@@ -122,7 +104,7 @@ export class SolarSystemView {
       sceneManager: this.sceneManager,
       planetFactory: this.planetFactory,
       getSimTime: () => this._simTime,
-      setSimTime: (t) => { this._simTime = t; },
+      setSimTime: (t) => { this._simTime = t; this._clockChanged = true; },
       setTimeSpeed: (s) => { this._timeSpeed = s; },
       getTimeSpeed: () => this._timeSpeed,
       togglePlay: () => { this._isPlaying = !this._isPlaying; },
@@ -186,22 +168,17 @@ export class SolarSystemView {
     planetStrip.onSelect = (key) => this._select(key);
     interaction.onSelect = (key) => this._select(key);
     interaction.onDeselect = () => this._deselect();
-    infoPanel.onClose = () => this._deselect();
+    const updateFrame = () => this._frameSelection();
+    // The list height follows the clock and strip. Only opening it changes
+    // the width of the sky. Observing the same-level height can loop in WebKit.
+    planetList.onVisibilityChange = updateFrame;
+    if (this._win?.ResizeObserver && infoPanel.el instanceof this._win.Element) {
+      this._frameObserver = new this._win.ResizeObserver(updateFrame);
+      this._frameObserver.observe(infoPanel.el);
+    }
 
     this._ui = { infoPanel, planetList, planetStrip, timeControls, interaction, eventBanner };
     this._buildPlayLayer();
-
-    // Both entry points run inside a real tap, so unlocking here is what lets
-    // iOS start the comparison's narration and the rocket's arrival sound.
-    infoPanel.onCompare = (key, data) => {
-      unlockAudio();
-      this._sizeCompare.open(key, data);
-    };
-    infoPanel.onRocket = (key) => {
-      unlockAudio();
-      this.launchRocket(key);
-    };
-    infoPanel.canLaunch = (key) => this.canLaunchRocket(key);
 
     this._bindKeys();
     if (!this._active) {
@@ -225,76 +202,12 @@ export class SolarSystemView {
     const reducedMotion = this._prefersReducedMotion();
     const scene = this.sceneManager.scene;
     this._celebration = this._createCelebration({ scene, reducedMotion });
-    // The praise pool is deliberately SILENT: its sound is playFanfare(), fired
-    // from _celebratePraise so the reward is heard even when there is no body on
-    // screen to sparkle at. Letting the burst own it (as the arrival celebration
-    // does) would mean a mission completed from the Earth view made no sound.
     this._praise = new Celebration({ scene, reducedMotion, sounds: {} });
-    // The trip is an overlay now, so it needs no scene, no body lookup and no
-    // celebration pool: arrival sparkle still fires, through the camera-arrival
-    // subscription below, when _frameAfterArrival settles on the destination.
-    this._rocket = this._createRocket({ reducedMotion });
     this.sceneManager.onFocusArrive = () => this._onFocusArrive();
-
-    this._sizeCompare = new SizeCompare({ reducedMotion });
-    this._store = createStickerStore();
-    this._stickerBook = new StickerBook({
-      getEngine: () => this._missionEngine(),
-      store: this._store,
-    });
-    this._unsubscribePlay = onPlayEvent((event) => this._onPlayEvent(event));
+    this._buildActivities(this._ui.infoPanel);
   }
 
-  // @MX:NOTE: [AUTO] The mission engine freezes its date at construction, so the
-  // rollover is handled by REPLACING it, not by mutating it. Resolving lazily per
-  // event is also what makes acceptance §3 true for free: an event fired at
-  // 23:59:59 is judged by yesterday's mission set, one at 00:00:00 by today's.
-  /**
-   * The engine for the child's current real calendar day (A-505).
-   * @returns {Object}
-   */
-  _missionEngine() {
-    const date = localDateString(this._getDate());
-    if (!this._missions || this._missionDate !== date) {
-      this._missionDate = date;
-      this._missions = createMissionEngine({ store: this._store, date });
-    }
-    return this._missions;
-  }
-
-  /**
-   * Feed one normalized play event to the day's missions (REQ-PLAY-402).
-   * @param {{type: string}} event
-   */
-  _onPlayEvent(event) {
-    // Before the mission gate below: the camera has to come back from the
-    // journey framing whether or not this arrival happened to tick a mission.
-    if (event.type === 'rocket-arrived') this._frameAfterArrival(event.body);
-    const matched = this._missionEngine().handleEvent(event);
-    // A re-completion still comes back matched, but nothing changed: the sticker
-    // was already earned and the day already ticked. Praise MAY fire there
-    // (AC-PLAY-404); firing it on every later tap of the same planet would turn
-    // the reward into wallpaper, so the completion moment stays the once-a-day one.
-    if (!matched.some((mission) => mission.firstToday)) return;
-    this._stickerBook.refresh();
-    // The completing body travels IN the event (`select`/`rocket-arrived`/
-    // `size-compare` all carry one), which is what keeps the sparkle honest:
-    // reading `_focusedKey` here instead made the burst depend on statements that
-    // run after the emit, so it landed on the PREVIOUS pick — or nowhere at all on
-    // the first tap of a session.
-    this._celebratePraise(event.body);
-  }
-
-  /**
-   * The reward: one fanfare, one spoken praise, one sparkle burst (REQ-PLAY-404).
-   * Fires once per completion moment however many missions matched the event.
-   * @param {string} [bodyKey] - The body that completed the mission. Bodyless
-   *   completions (`view-enter`) fall back to whatever is focused; a body that is
-   *   not in the scene sparkles nowhere, and the fanfare still plays.
-   */
   _celebratePraise(bodyKey = this._focusedKey) {
-    playFanfare();
-    speak(STR.playPraise);
     const target = bodyKey ? this._getBody(bodyKey) : null;
     if (target) this._praise.burst(target.position, SPARKLE, target.radius);
   }
@@ -334,29 +247,6 @@ export class SolarSystemView {
   }
 
   /**
-   * Whether the "로켓 발사" entry point should be offered for a body.
-   * @param {string} key
-   * @returns {boolean}
-   */
-  canLaunchRocket(key) {
-    return Boolean(this._rocket && this._rocket.canLaunch(key));
-  }
-
-  /**
-   * Launch the rocket journey to a body (REQ-PLAY-201). The entry-point button
-   * calls this; the view owns the scene, clock and cancel seams.
-   * @param {string} key
-   * @returns {boolean}
-   */
-  // @MX:NOTE: [AUTO] No camera move here any more. The journey used to be drawn
-  // into this scene and framed with this camera, which a phone's full-screen info
-  // panel hid completely — the button read as doing nothing. The trip now opens
-  // its own overlay, so the view's only job is to hand the destination over.
-  launchRocket(key) {
-    return Boolean(this._rocket && this._rocket.launch(key));
-  }
-
-  /**
    * Settle the camera back onto the body the rocket just reached, so the trip
    * ends looking at the destination rather than at empty space.
    * @param {string} key
@@ -375,8 +265,14 @@ export class SolarSystemView {
   _bindKeys() {
     if (!this._win || this._keysBound) return;
     this._keysBound = true;
-    this._win.addEventListener('keydown', (e) => {
-      if (!this._active) return;
+    this._onKey = (e) => {
+      if (!this._active || e.defaultPrevented || dialogIsOpen(this._win.document)) return;
+      if (e.code !== 'Escape' && e.target?.closest?.('input,button,select,textarea,[contenteditable]')) return;
+      if (e.code === 'Escape' && this._ui.planetList._compact && !this._ui.planetList._isHidden) {
+        this._ui.planetList.closeOnCompact();
+        this._ui.planetList._toggleBtn.focus();
+        return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         this.simApi.togglePlay();
@@ -385,10 +281,11 @@ export class SolarSystemView {
         this._deselect();
       } else if (e.code === 'Home') {
         e.preventDefault();
-        this._simTime = 0;
+        this.simApi.setSimTime(0);
         this._ui.timeControls.updateDate(0);
       }
-    });
+    };
+    this._win.addEventListener('keydown', this._onKey);
   }
 
   /**
@@ -396,14 +293,27 @@ export class SolarSystemView {
    * rather than merely focusing the camera. Every other body focuses as before.
    * @param {string} key
    */
-  _select(key) {
+  // Start sound while the tap still grants playback, even during a fade.
+  prepareReturn(destination) {
+    if (destination === 'moon') speakBody(MOON_DATA.earth[0], 0);
+    else cancelSpeech();
+  }
+
+  openMoon() {
+    this._select('moon', { narrate: false });
+  }
+
+  _select(key, { narrate = true } = {}) {
     // One gesture, both audio channels (plan §A.6). unlockAudio() resumes the
     // effects context and speakBody() below runs in the same tap call stack —
     // the two things iOS each require. Ordering is load-bearing: a play() that
     // beats resume() buys permanent silence for the session, not an error.
     unlockAudio();
     if (this._rocket) this._rocket.cancel(); // REQ-PLAY-204: a new pick ends the flight
+    this._ui.planetList.closeOnCompact?.();
     if (key === 'earth' && this._onEarthSelect) {
+      this._clearSelection();
+      speakBody(PLANET_DATA.earth, 0);
       emitPlayEvent('select', { body: key });
       this._onEarthSelect();
       return;
@@ -418,16 +328,18 @@ export class SolarSystemView {
     // Both callers of _select are tap handlers, so this is a user-gesture call
     // stack — which is what lets iOS start speech at all (spec A-104). Narrate
     // the body the panel resolved, so moons/stars read their own facts.
-    speakBody(this._ui.infoPanel.show(key, planet.data));
-    // Strictly after the narration: a selection that also completes a mission
-    // must end with the praise, not with the body's fact talking over it — the
-    // TTS channel keeps only the newest utterance (tts.js speak()).
+    const story = this._startingStory(key);
+    const body = this._ui.infoPanel.show(key, planet.data, story);
+    if (narrate) speakBody(body, story);
+    this._frameSelection();
+    // Record progress silently so the chosen story can finish.
     emitPlayEvent('select', { body: key });
     this._ui.planetList.setActive(key);
     this._ui.planetStrip.setActive(key);
     this._ui.interaction.selectedPlanet = key;
     this._focusedKey = key;
-    this.sceneManager.focusPlanet(planet.mesh.position, planet.data.displayRadius);
+    const position = planet.pivot ? planet.mesh.getWorldPosition(this._trackPosition) : planet.mesh.position;
+    this.sceneManager.focusPlanet(position, planet.data.displayRadius);
     this.planetFactory.onFocus(key);
   }
 
@@ -440,7 +352,8 @@ export class SolarSystemView {
    */
   _selectBelt(key, belt) {
     const { innerRadius, outerRadius } = belt.config;
-    speakBody(this._ui.infoPanel.show(key, BELT_DATA[key]));
+    speakBody(this._ui.infoPanel.show(key, BELT_DATA[key]), 0);
+    this._frameSelection();
     // Same contract as the planet path in _select: the belt IS a selectable body
     // in the list and the strip, so selecting one has to reach the mission engine
     // too. Without this a belt mission could never complete — the branch above
@@ -467,12 +380,17 @@ export class SolarSystemView {
     if (!this._ui) return;
     cancelSpeech();
     if (this._rocket) this._rocket.cancel(); // REQ-PLAY-204
+    this._clearSelection();
+    this.sceneManager.resetCamera();
+  }
+
+  _clearSelection() {
     this._ui.infoPanel.hide();
     this._ui.planetList.clearActive();
     this._ui.planetStrip.clearActive();
     this._ui.interaction.selectedPlanet = null;
     this._focusedKey = null;
-    this.sceneManager.resetCamera();
+    this.sceneManager.clearFrame?.();
     this.planetFactory.onDefocus();
   }
 
@@ -495,6 +413,14 @@ export class SolarSystemView {
     // The play overlays are solar-view chrome too: neither may survive a switch
     // to the Earth view sitting on top of a scene it does not describe.
     if (this._stickerBook) this._stickerBook.setVisible(visible);
+    if (this._guide) {
+      if (!visible) this._guide.close();
+      this._guide.entry.hidden = !visible;
+    }
+    if (this._starMap) {
+      if (!visible) this._starMap.close();
+      this._starMap.entry.hidden = !visible;
+    }
     if (!visible && this._sizeCompare) this._sizeCompare.close();
   }
 
@@ -541,11 +467,20 @@ export class SolarSystemView {
     this._setUiVisible(true);
     if (this._ui) this._ui.interaction.enabled = true;
     if (this.sceneManager.controls) this.sceneManager.controls.enabled = true;
-    if (fromState === 'EARTH') this.sceneManager.resetCamera();
+    if (fromState === 'EARTH') {
+      // A jump to an eclipse can move Earth through half an orbit. Resolve
+      // its new position before the return gesture frames the Moon.
+      if (this._clockChanged) this.planetFactory.update(this._simTime, 0);
+      this.sceneManager.resetCamera();
+      this._ui?.timeControls.updatePlayButton();
+      this._ui?.timeControls.updateMuteButton?.();
+      this._ui?.planetList._toggleBtn?.focus?.({preventScroll:true});
+    }
   }
 
   onExit() {
     this._active = false;
+    if (this._ui?.infoPanel.isOpen) this._clearSelection();
     if (this._rocket) this._rocket.cancel(); // REQ-PLAY-204: no flight across a view switch
     this._setUiVisible(false);
     if (this._ui) this._ui.interaction.enabled = false;
@@ -557,8 +492,9 @@ export class SolarSystemView {
    * @param {number} delta - Frame delta in seconds.
    */
   update(delta) {
-    if (this._isPlaying) {
-      this._simTime += delta * this._timeSpeed;
+    if (this._isPlaying || this._clockChanged) {
+      if (this._isPlaying) this._simTime += delta * this._timeSpeed;
+      this._clockChanged = false;
       this.planetFactory.update(this._simTime, delta);
       for (const belt of this.belts) belt.update(this._simTime);
       if (this._ui) this._checkAlignment();
@@ -567,13 +503,9 @@ export class SolarSystemView {
     if (this._focusedKey) {
       const planet = this.planetFactory.planets[this._focusedKey];
       if (planet) {
-        if (planet.pivot) {
-          const worldPos = new THREE.Vector3();
-          planet.mesh.getWorldPosition(worldPos);
-          this.sceneManager.controls.target.copy(worldPos);
-        } else {
-          this.sceneManager.controls.target.copy(planet.mesh.position);
-        }
+        const position = planet.pivot ? planet.mesh.getWorldPosition(this._trackPosition) : planet.mesh.position;
+        if (this.sceneManager.trackBody) this.sceneManager.trackBody(position);
+        else this.sceneManager.controls.target.copy(position);
       }
     }
 
@@ -593,34 +525,43 @@ export class SolarSystemView {
     return { scene: this.sceneManager.scene, camera: this.sceneManager.camera };
   }
 
-  onResize() {
-    // Solar camera aspect is handled by the shared renderCore.resize (== SceneManager.resize).
+  _frameSelection() {
+    if (!this._ui?.infoPanel.isOpen || !this.sceneManager.frameSelection) return;
+    const { infoPanel, planetList } = this._ui;
+    const panel = infoPanel.el.getBoundingClientRect();
+    const nav = planetList._compact || planetList._isHidden ? 0 : planetList.el.getBoundingClientRect().right;
+    const w = this._win.innerWidth;
+    const h = this._win.innerHeight;
+    const sheet = panel.width > w * .65;
+    const left = Math.min(nav, w / 3);
+    this.sceneManager.frameSelection({
+      ring: infoPanel.bodyKey === 'saturn',
+      w, h, left, top: 65, right: sheet ? w : panel.left,
+      bottom: sheet ? panel.top : h - (planetList._compact ? 0 : 80),
+    });
   }
 
-  /**
-   * The shared render core (renderer/composer/passes/perf/render) ViewManager drives.
-   * @returns {Object}
-   */
+  onResize() {
+    this._frameSelection();
+  }
+
   getRenderCore() {
     return this.sceneManager;
   }
 
   dispose() {
+    if (this._onKey) this._win?.removeEventListener?.('keydown', this._onKey);
+    this._keysBound = false;
+    this._frameObserver?.disconnect();
+    this._ui?.infoPanel.hide?.();
+    this._ui?.planetList.dispose?.();
+    this._ui?.planetStrip.dispose?.();
+    this._ui?.timeControls.dispose?.();
     if (this._ui && this._ui.interaction) this._ui.interaction.dispose();
     for (const belt of this.belts) belt.dispose();
-    if (this._unsubscribePlay) this._unsubscribePlay();
-    if (this._stickerBook) this._stickerBook.dispose();
-    if (this._sizeCompare) this._sizeCompare.dispose();
-    if (this._rocket) this._rocket.dispose();
+    this._disposeActivities();
     if (this._praise) this._praise.dispose();
     if (this._celebration) this._celebration.dispose();
     this.sceneManager.dispose();
   }
-}
-
-// Local calendar date, not UTC: "daily" means the child's real day (A-505), and
-// a UTC key would roll over mid-evening for anyone east of Greenwich.
-function localDateString(date) {
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }

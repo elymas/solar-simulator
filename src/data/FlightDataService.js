@@ -61,7 +61,7 @@ export function deadReckon(ac, dt) {
 
 /**
  * FlightDataService polls the aircraft snapshot published by .github/workflows/
- * flights.yml (adsb.fi data, force-pushed to the `flight-data` branch and served
+ * flights.yml (OpenSky data, force-pushed to the `flight-data` branch and served
  * by raw.githubusercontent.com, which is the only leg of this that sends a CORS
  * header). The payload keeps adsb.fi's own `{ ac: [...] }` shape, plus a `now`
  * timestamp that dates the snapshot. This service exposes an explicit state machine (OFF/LOADING/LIVE/RATE_LIMITED/OFFLINE) plus a
@@ -174,12 +174,12 @@ export class FlightDataService {
 
       const data = await res.json();
       if (this._disposed(gen)) return;
-      this._applyAircraft(Array.isArray(data && data.ac) ? data.ac : []);
       // Trust the snapshot's own timestamp over the fetch clock. The file can be
       // minutes old, and the HUD's "N seconds ago" must say so instead of
       // resetting to zero every poll.
       const stamped = Number(data && data.now);
       this.lastUpdatedAt = Number.isFinite(stamped) && stamped > 0 ? stamped : this._now();
+      this._applyAircraft(Array.isArray(data && data.ac) ? data.ac : []);
       this._backoffMs = 0;
       this._setState(FLIGHT_STATE.LIVE);
       this._scheduleNext(this.pollIntervalMs);
@@ -214,7 +214,7 @@ export class FlightDataService {
     for (const rec of raw) {
       const a = validateAircraft(rec);
       if (!a) continue;
-      const prev = this._aircraft.get(a.hex);
+      const prev = this._stale() ? null : this._aircraft.get(a.hex);
       next.set(a.hex, {
         ...a,
         // keep the last displayed position as current; steer it toward the fresh target.
@@ -229,11 +229,18 @@ export class FlightDataService {
     this.count = next.size;
   }
 
+  // A delayed snapshot shows the recorded points only. Extrapolation is
+  // limited to one normal refresh interval.
+  _stale() {
+    return this._now() - this.lastUpdatedAt > this.pollIntervalMs;
+  }
+
   /**
    * Advance dead-reckoning and lerp toward the last polled target each frame.
    * @param {number} dt - Seconds.
    */
   tick(dt) {
+    if (this._stale()) return;
     if (this.state !== FLIGHT_STATE.LIVE && this.state !== FLIGHT_STATE.RATE_LIMITED) return;
     const k = Math.min(1, dt * LERP_RATE);
     for (const ac of this._aircraft.values()) {

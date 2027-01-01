@@ -1,4 +1,7 @@
-import { MOON_DATA, STAR_DATA } from '../planets/planetData.js';
+import { LABS, LAB_FOR_BODY } from '../play/labData.js';
+import { MODEL_MAPS } from '../planets/surfaceModels.js';
+import { orb, icon } from './visuals.js';
+import { SUN_SAFETY_KO, MOON_DATA, STAR_DATA, MOON_COUNT_AS_OF } from '../planets/planetData.js';
 import { speakBody, isAvailable } from '../audio/tts.js';
 import { canCompareSize } from '../play/SizeCompare.js';
 import { STR, formatKoUnit } from './strings.js';
@@ -29,6 +32,7 @@ export class InfoPanel {
     this.onClose = null;
     this.body = null; // resolved data of the body on screen, for the replay button
     this.bodyKey = null;
+    this._refreshAudio = () => { this.el.querySelector('.kid-replay').hidden = !isAvailable(); };
     // Play-layer entry points (SPEC-PLAY-001). The rocket rule is INJECTED rather
     // than derived here: SolarSystemView.canLaunchRocket is the one eligibility
     // table (travelFacts -> RocketJourney), and a second copy would be a second
@@ -46,236 +50,121 @@ export class InfoPanel {
   _injectStyles() {
     const style = document.createElement('style');
     style.textContent = `
-      /* This panel is full-bleed on a phone, so it is the one surface that must
-         carry the safe-area insets itself — nothing else is between it and the
-         screen edge. Missing them is what pushed the close button underneath the
-         status bar / Dynamic Island on a real device, where iOS swallowed the
-         tap and the panel could not be closed at all. Insets are added to the
-         padding rather than to top/height so the panel's background still bleeds
-         edge to edge behind the island. */
-      .info-panel {
-        position: fixed;
-        top: 0;
-        right: -400px;
-        width: 380px;
-        height: 100dvh;
-        background: rgba(26, 26, 46, 0.95);
-        backdrop-filter: blur(10px);
-        -webkit-backdrop-filter: blur(10px);
-        border-left: 1px solid rgba(22, 199, 255, 0.2);
-        padding: calc(30px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px))
-                 calc(30px + env(safe-area-inset-bottom, 0px)) 24px;
-        transition: right 0.4s cubic-bezier(0.25, 0.1, 0.25, 1);
-        z-index: 100;
-        overflow-y: auto;
-        font-family: 'Inter Variable', sans-serif;
-        color: #e0e0e0;
-      }
-      .info-panel.open {
-        right: 0;
-      }
-      .info-panel-close {
-        /* Absolute (not fixed): the panel slides off-screen by animating its
-           right offset, and a fixed child would stay pinned to the viewport —
-           leaving a stray X floating over the scene while the panel is closed. */
-        position: absolute;
-        top: calc(16px + env(safe-area-inset-top, 0px));
-        right: calc(16px + env(safe-area-inset-right, 0px));
-        background: none;
-        border: none;
-        color: #888;
-        font-size: 28px;
-        cursor: pointer;
-        transition: color 0.2s;
-        line-height: 1;
-        /* Kid-sized hit area, Apple HIG 44pt floor (REQ-MOB-105): the glyph
-           alone was a ~28px target sitting in the hardest corner to hit. */
-        min-width: 44px;
-        min-height: 44px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 4px;
-        z-index: 1;
-      }
-      .info-panel-close:hover {
-        color: #16c7ff;
-      }
-      /* Korean is the primary label, English the secondary one (REQ-KIDS-101). */
-      .planet-name-ko {
-        font-size: 32px;
-        font-weight: 700;
-        margin: 0 0 2px 0;
-        color: #16c7ff;
-      }
-      .planet-name {
-        font-size: 15px;
-        font-weight: 300;
-        color: #888;
-        margin: 0 0 20px 0;
-      }
-      .kid-emoji {
-        font-size: 56px;
-        line-height: 1.1;
-      }
-      .kid-facts {
-        list-style: none;
-        padding: 0;
-        margin: 0 0 18px 0;
-      }
-      /* >=18px is a spec floor (REQ-KIDS-302), not a taste choice. */
-      .kid-fact {
-        font-size: 19px;
-        line-height: 1.6;
-        margin-bottom: 12px;
-      }
-      .kid-size {
-        font-size: 19px;
-        line-height: 1.5;
-        color: #16c7ff;
-        margin: 0 0 18px 0;
-      }
-      .kid-replay {
-        font-size: 26px;
-        background: none;
-        border: 1px solid rgba(22, 199, 255, 0.4);
-        border-radius: 12px;
-        color: #16c7ff;
-        cursor: pointer;
-        padding: 8px 16px;
-        margin-bottom: 18px;
-      }
-      /* Play entry points (SPEC-PLAY-001 REQ-PLAY-101/201), same idiom as the
-         replay button one row below them. */
-      .kid-actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        margin-bottom: 18px;
-      }
-      .kid-action {
-        flex: 1 1 auto;
-        /* Kid-sized hit area, Apple HIG 44pt floor (SPEC-MOBILE-001 REQ-MOB-105). */
-        min-width: 44px;
-        min-height: 44px;
-        font-family: inherit;
-        font-size: 18px;
-        background: rgba(22, 199, 255, 0.15);
-        border: 1px solid rgba(22, 199, 255, 0.4);
-        border-radius: 12px;
-        color: #16c7ff;
-        cursor: pointer;
-        padding: 10px 14px;
-      }
-      .kid-action[hidden] {
-        display: none;
-      }
-      .kid-details-toggle {
-        display: block;
-        width: 100%;
-        background: none;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-radius: 8px;
-        color: #888;
-        cursor: pointer;
-        font-family: inherit;
-        font-size: 15px;
-        padding: 10px;
-        margin-bottom: 16px;
-      }
-      .info-grid {
-        display: grid;
-        gap: 16px;
-      }
-      .info-item {
-        display: flex;
-        justify-content: space-between;
-        align-items: baseline;
-        padding: 8px 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      }
-      .info-label {
-        font-size: 13px;
-        color: #888;
-      }
-      .info-value {
-        font-size: 14px;
-        font-family: 'JetBrains Mono Variable', monospace;
-        color: #e0e0e0;
-      }
+      .info-panel { display:none; position: fixed; z-index: 100; }
+      .info-panel.open { display:block; }
+      .planet-name-ko { font-size: 24px; }
+      .planet-name { font-size: 13px; }
+      .kid-fact { font-size: 18px; }
+      .kid-action { min-width:48px; min-height:48px; }
     `;
     document.head.appendChild(style);
   }
 
-  /**
-   * Create the DOM structure for the info panel.
-   */
   _createDOM() {
-    this.el = document.createElement('div');
+    this.el = document.createElement('section');
     this.el.id = 'info-panel';
     this.el.className = 'info-panel';
-
-    // Kid view first, scientific table behind the expander (REQ-KIDS-302/303).
+    this.el.inert = true;
+    this.el.setAttribute('aria-labelledby', 'planet-name-ko');
     this.el.innerHTML = `
-      <button class="info-panel-close">&times;</button>
-      <div class="kid-emoji" aria-hidden="true"></div>
-      <h2 class="planet-name-ko"></h2>
-      <h3 class="planet-name"></h3>
-      <ul class="kid-facts"></ul>
-      <p class="kid-size"></p>
-      <div class="kid-actions">
-        <button class="kid-action kid-compare" hidden>${STR.playCompare}</button>
-        <button class="kid-action kid-rocket" hidden>${STR.playRocket}</button>
-      </div>
-      <button class="kid-replay" aria-label="${STR.infoReplay}">&#128266;</button>
-      <button class="kid-details-toggle">${STR.infoDetailsToggle}</button>
-      <div class="info-details" hidden>
-        <div class="info-grid"></div>
+      <header class="kid-header">
+        <span class="kid-emoji" aria-hidden="true"></span>
+        <div class="kid-title">
+          <h2 class="planet-name-ko" id="planet-name-ko"></h2>
+          <span class="story-position"></span>
+        </div>
+        <button class="kid-replay" title="${STR.infoReplay}" aria-label="${STR.infoReplay}">${icon('sound')}</button>
+        <button class="kid-next" title="다음 이야기" aria-label="다음 이야기">${icon('next')}</button>
+        <button class="info-panel-close" aria-label="설명 닫기">${icon('close')}</button>
+        <p class="sun-safety" hidden></p>
+      </header>
+      <div class="kid-content">
+        <ul class="kid-facts" aria-live="polite"></ul>
+        <div class="kid-actions">
+          <button class="kid-action kid-compare" hidden>${icon('compare')}${STR.playCompare}</button>
+          <button class="kid-action kid-rocket" hidden>${icon('rocket')}${STR.playRocket}</button>
+        </div>
+        <div class="kid-tools">
+          <button class="kid-activity" hidden></button>
+          <button class="kid-moons" aria-controls="info-moons" hidden>${icon('moon')}위성 보기</button>
+          <button class="kid-details-toggle" aria-controls="info-details">${STR.infoDetailsToggle}</button>
+        </div>
+        <div class="kid-satellites" id="info-moons" hidden></div>
+        <div class="info-details" id="info-details" hidden>
+          <h3 class="planet-name"></h3>
+          <p class="kid-size"></p>
+          <div class="info-grid"></div>
+          <p class="model-notice">탐험 화면에서는 크기와 거리를 보기 쉽게 바꿨어요.</p>
+        </div>
       </div>
     `;
-
-    // Prevent clicks on the panel from propagating to the canvas
-    this.el.addEventListener('click', (e) => e.stopPropagation());
-    this.el.addEventListener('mousedown', (e) => e.stopPropagation());
-    this.el.addEventListener('touchstart', (e) => e.stopPropagation());
-
-    // Close button: route through onClose so it matches Escape/R (camera reset),
-    // falling back to a plain hide when no handler is wired.
+    for (const type of ['click','mousedown','touchstart']) {
+      this.el.addEventListener(type, (e) => e.stopPropagation());
+    }
     this.el.querySelector('.info-panel-close').addEventListener('click', () => {
-      if (this.onClose) {
-        this.onClose();
-      } else {
-        this.hide();
-      }
+      if (this.onClose) this.onClose();
+      else this.hide();
     });
-
-    this.el.querySelector('.kid-details-toggle').addEventListener('click', () => {
-      const details = this.el.querySelector('.info-details');
-      details.hidden = !details.hidden;
-    });
-
-    // Replay runs from a real tap, so it keeps satisfying the iOS gesture rule.
+    for (const cls of ['.kid-details-toggle', '.kid-moons']) {
+      this.el.querySelector(cls).addEventListener('click', () => {
+        const button = this.el.querySelector(cls);
+        const target = button.getAttribute('aria-expanded') === 'true' ? null : button.getAttribute('aria-controls');
+        this._expand(target);
+        // Align with the actual sticky header, including wrapped names.
+        const top = button.parentElement.offsetTop - this.el.querySelector('.kid-header').offsetHeight;
+        this.el.scrollTop = target && top <= this.el.scrollHeight - this.el.clientHeight ? top : 0;
+      });
+    }
     this.el.querySelector('.kid-replay').addEventListener('click', () => {
-      if (this.body) speakBody(this.body);
+      if (this.body) speakBody(this.body, this._factIndex);
     });
-
-    // Both play buttons are real taps too, which is what lets the view unlock
-    // audio and start speech from inside their handlers (spec A-502).
-    this.el.querySelector('.kid-compare').addEventListener('click', () => {
-      if (this.onCompare) this.onCompare(this.bodyKey, this.body);
+    this.el.querySelector('.kid-next').addEventListener('click', () => {
+      if (!this.body?.factsKo?.length) return;
+      this._showFact((this._factIndex + 1) % this.body.factsKo.length);
+      speakBody(this.body, this._factIndex);
     });
-    this.el.querySelector('.kid-rocket').addEventListener('click', () => {
-      if (this.onRocket) this.onRocket(this.bodyKey);
+    this.el.querySelector('.kid-activity').addEventListener('click', () => {
+      if (STAR_DATA[this.bodyKey]) this.onStars?.(this.bodyKey);
+      else this.onLab?.(LAB_FOR_BODY[this.bodyKey]);
     });
-
+    this.el.querySelector('.kid-compare').addEventListener('click', () => this.onCompare?.(this.bodyKey, this.body));
+    this.el.querySelector('.kid-rocket').addEventListener('click', () => this.onRocket?.(this.bodyKey));
     document.body.appendChild(this.el);
   }
 
-  /**
-   * Format orbital period as human-readable string.
-   * @param {number} days
-   * @returns {string}
-   */
+  _expand(id) {
+    for (const button of this.el.querySelectorAll('button[aria-controls]')) {
+      const controls = button.getAttribute('aria-controls');
+      this.el.querySelector('[id="' + controls + '"]').hidden = controls !== id;
+      button.setAttribute('aria-expanded', String(controls === id));
+    }
+    this.el.classList.toggle('expanded', Boolean(id));
+    this._updateSafety();
+  }
+
+  _updateSafety() {
+    const sun = this.bodyKey === 'sun';
+    const first = this.body?.factsKo?.[this._factIndex] === SUN_SAFETY_KO;
+    const pinned = sun && (!first || this.el.classList.contains('expanded'));
+    const safety = this.el.querySelector('.sun-safety');
+    safety.textContent = pinned ? SUN_SAFETY_KO : '';
+    safety.hidden = !pinned;
+    // Read the safety line as the first story, and keep it above the fold
+    // when moving on or scrolling through facts. Never show two copies.
+    this.el.querySelector('.kid-facts').hidden = pinned && first;
+  }
+
+  _showFact(index) {
+    const facts = this.el.querySelectorAll('.kid-fact');
+    this._factIndex = index;
+    facts.forEach((node, i) => { node.hidden = i !== index; });
+    this.el.querySelector('.kid-next').hidden = facts.length < 2;
+    this.el.querySelector('.story-position').textContent = facts.length > 1 ? `${index + 1} / ${facts.length}` : '';
+    this._updateSafety();
+    if (MODEL_MAPS[this.bodyKey]) this.el.querySelector('.story-position').textContent += ' · 상상 그림';
+    this.el.scrollTop = 0;
+  }
+
   _formatOrbitalPeriod(days) {
     if (days >= 365.25) {
       const years = days / 365.25;
@@ -302,11 +191,6 @@ export class InfoPanel {
   }
 
   /**
-   * Show the info panel with data for the given planet.
-   * @param {string} planetKey - Key from planetFactory.planets
-   * @param {Object} planetData - Planet data object from planetData.js
-   */
-  /**
    * Find moon data by key across all parent planets.
    * @param {string} key - Moon key.
    * @returns {Object|null} Moon data object or null.
@@ -319,7 +203,7 @@ export class InfoPanel {
     return null;
   }
 
-  show(planetKey, planetData) {
+  show(planetKey, planetData, story = 0) {
     // Resolve the correct data source with explicit type detection
     const moonData = this._findMoonData(planetKey);
     const starData = STAR_DATA[planetKey] || null;
@@ -330,23 +214,28 @@ export class InfoPanel {
     const nameKoEl = this.el.querySelector('.planet-name-ko');
     const gridEl = this.el.querySelector('.info-grid');
 
+    if (!this.isOpen) {
+      this._before = document.activeElement;
+      window.addEventListener('solar-audio', this._refreshAudio);
+    }
     this.body = data;
     this.bodyKey = planetKey;
     nameEl.textContent = data.name || planetKey;
     nameKoEl.textContent = data.nameKo || '';
     this._renderKidView(data);
+    if (story && data.factsKo?.[story]) this._showFact(story);
 
     const items = [];
 
     if (starData) {
       // Star-specific data
-      items.push({ label: STR.infoType, value: data.type });
+      items.push({ label: STR.infoType, value: data.typeKo });
       items.push({ label: STR.infoRadius, value: `${data.radiusSolar} R\u2609` });
-      items.push({ label: STR.infoDistance, value: `${data.distance.toLocaleString()} ${data.distanceUnit}` });
+      items.push({ label: STR.infoDistance, value: `약 ${data.distance.toLocaleString()}광년` });
       items.push({ label: STR.infoMass, value: `${data.mass} ${data.massUnit}` });
       items.push({ label: STR.infoLuminosity, value: `${data.luminosity.toLocaleString()} ${data.luminosityUnit}` });
       items.push({ label: STR.infoSurfaceTemp, value: `${data.surfaceTemp.toLocaleString()} K` });
-      items.push({ label: STR.infoConstellation, value: `${data.constellation} (${data.constellationKo})` });
+      items.push({ label: STR.infoConstellation, value: data.constellationKo });
       items.push({ label: STR.infoApparentMag, value: data.apparentMagnitude.toString() });
       items.push({ label: STR.infoAbsoluteMag, value: data.absoluteMagnitude.toString() });
     } else if (planetKey === 'sun') {
@@ -381,7 +270,7 @@ export class InfoPanel {
         items.push({ label: STR.infoDiscovered, value: data.discoveryYear.toString() });
       }
       if (data.moons !== undefined) {
-        items.push({ label: STR.infoMoons, value: data.moons.toString() });
+        items.push({ label: STR.infoMoons, value: `${data.moons}개` });
       }
     } else {
       items.push({ label: STR.infoDiameter, value: `${(data.radius * 2).toLocaleString()} km` });
@@ -391,10 +280,20 @@ export class InfoPanel {
       items.push({ label: STR.infoAxialTilt, value: `${data.axialTilt}\u00B0` });
       items.push({ label: STR.infoEccentricity, value: data.eccentricity?.toFixed(4) || STR.infoValueNone });
       if (data.moons !== undefined) {
-        items.push({ label: STR.infoMoons, value: data.moons.toString() });
+        items.push({ label: STR.infoMoons, value: `${data.moons}개` });
       }
     }
 
+    if (data.moons > 0) {
+      const source = ['earth','haumea','makemake','eris'].includes(planetKey) ? 'NASA' : 'NASA · JPL';
+      items.push({ label: '위성 수 자료', value: source });
+      items.push({ label: '위성 수 확인일', value: MOON_COUNT_AS_OF });
+      items.push({ label: '여기서 볼 수 있는 위성', value: `${MOON_DATA[planetKey]?.length ?? 0}개` });
+    }
+    if (data.category === 'comet') {
+      const period = items.find((item) => item.label === STR.infoOrbitalPeriod);
+      period.value = `평균 약 ${Math.round(data.orbitalPeriod / 365.25)}년`;
+    }
     gridEl.replaceChildren(
       ...items.map((item) => {
         const row = el('div', 'info-item');
@@ -403,28 +302,84 @@ export class InfoPanel {
       })
     );
 
+    this.el.inert = false;
     this.el.classList.add('open');
+    this.el.scrollTop = 0;
+    if (this._before?.matches('button')) {
+      this.el.querySelector('.info-panel-close').focus({preventScroll:true});
+    }
     this.isOpen = true;
     return data;
   }
 
-  /**
-   * Fill the kid-first section. Bodies outside the REQ-KIDS-301 set carry no
-   * facts, so their sections stay empty and the expander opens instead — the
-   * scientific table is all the content they have (plan.md A.3).
-   * @param {Object} data - Resolved body data.
-   */
+  /** Highlight the next step in a guided activity. */
+  pointTo(action) {
+    const button = this.el.querySelector('.kid-' + action);
+    if (!button || button.hidden) return;
+    button.classList.add('quest-target');
+    button.focus({preventScroll:true});
+    button.scrollIntoView?.({block:'nearest'});
+    button.addEventListener('click', () => button.classList.remove('quest-target'), {once:true});
+  }
+
   _renderKidView(data) {
+    this.el.querySelector('.quest-target')?.classList.remove('quest-target');
     const facts = Array.isArray(data.factsKo) ? data.factsKo : [];
 
-    this.el.querySelector('.kid-emoji').textContent = data.emoji || '';
+    const picture = orb(this.bodyKey);
+    picture.classList.add('kid-emoji');
+    picture.textContent = data.emoji || '';
+    this.el.querySelector('.kid-emoji').replaceWith(picture);
     this.el.querySelector('.kid-facts').replaceChildren(
       ...facts.map((fact) => el('li', 'kid-fact', fact))
     );
     this.el.querySelector('.kid-size').textContent = data.sizeComparisonKo || '';
-    this.el.querySelector('.info-details').hidden = facts.length > 0;
-    // No speech engine: no 🔊 affordance at all (REQ-KIDS-206).
-    this.el.querySelector('.kid-replay').hidden = !isAvailable();
+    const illustration = Boolean(MODEL_MAPS[this.bodyKey]);
+    const note = this.el.querySelector('.model-notice');
+    note.textContent = illustration
+      ? '표면의 특징을 살린 상상 그림이에요. 무늬의 위치와 색은 실제 모습과 달라요.'
+      : '탐험 화면에서는 크기와 거리를 보기 쉽게 바꿨어요.';
+    if (['neptune','uranus','venus'].includes(this.bodyKey)) {
+      note.textContent += ' 표면이나 무늬가 잘 보이도록 색을 강조했어요.';
+    }
+    this._showFact(0);
+    const moons = MOON_DATA[this.bodyKey] ?? [];
+    const lab = LABS[LAB_FOR_BODY[this.bodyKey]];
+    const activity = this.el.querySelector('.kid-activity');
+    const isStar = Boolean(STAR_DATA[this.bodyKey]);
+    activity.hidden = !(lab || isStar);
+    activity.innerHTML = isStar ? icon('stars') + '별 지도' : lab ? icon('hint') + lab.short : '';
+    this.el.querySelector('.kid-moons').hidden = !moons.length;
+    const grid = this.el.querySelector('.kid-satellites');
+    const largest = Math.max(...moons.map(m => m.radius),0);
+    const multi = moons.length > 1;
+    grid.classList.remove('to-scale');
+    grid.classList.toggle('three-moons', moons.length === 3);
+    grid.replaceChildren(
+      ...moons.map((moon) => {
+        const button = el('button', 'kid-satellite', moon.nameKo);
+        if (multi) {
+          button.style.setProperty('--ratio',moon.radius / largest);
+          button.setAttribute('aria-label',moon.nameKo + ' 지름 약 ' + Math.round(moon.radius * 2).toLocaleString('ko-KR') + ' km');
+        }
+        button.prepend(orb(moon.key));
+        button.addEventListener('click', () => this.onSelect?.(moon.key));
+        return button;
+      })
+    );
+    if (multi) {
+      // A proportional Mimas would be only a few pixels across. Show
+      // recognizable pictures first, then invite a diameter comparison.
+      const scale = el('button', 'sibling-scale');
+      scale.innerHTML = icon('compare') + '같은 눈금으로 크기 비교';
+      scale.setAttribute('aria-pressed', 'false');
+      scale.addEventListener('click', () => {
+        scale.setAttribute('aria-pressed', String(grid.classList.toggle('to-scale')));
+      });
+      grid.prepend(scale);
+    }
+    this._expand(facts.length ? null : 'info-details');
+    this._refreshAudio();
 
     // Both entry points are offered only where they lead somewhere: a body with
     // no countable lineup, and a destination the rocket refuses (Earth itself,
@@ -443,7 +398,14 @@ export class InfoPanel {
    * Hide the info panel.
    */
   hide() {
+    if (!this.isOpen) return;
+    window.removeEventListener('solar-audio', this._refreshAudio);
     this.el.classList.remove('open');
+    this.el.inert = true;
+    if (this._before?.isConnected && !this._before.closest('[inert],[hidden]')) {
+      this._before.focus({ preventScroll:true });
+    }
+    this._before = null;
     this.isOpen = false;
   }
 }

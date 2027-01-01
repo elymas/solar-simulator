@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { MISSION_CATALOG, MISSIONS_PER_DAY, missionsForDate, createMissionEngine } from './missions.js';
 import { createStickerStore } from './stickers.js';
-import { PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../planets/planetData.js';
+import { NEARBY_STARS, PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../planets/planetData.js';
 
 const DATE = '2026-08-12';
 
@@ -22,7 +22,7 @@ function knownBodyKeys() {
   return new Set([
     ...Object.keys(PLANET_DATA),
     ...moonKeys,
-    ...Object.keys(STAR_DATA),
+    ...Object.keys(STAR_DATA), ...Object.keys(NEARBY_STARS),
     ...Object.keys(BELT_DATA),
   ]);
 }
@@ -82,7 +82,7 @@ describe('MISSION_CATALOG (REQ-PLAY-401)', () => {
 
   it('covers every star for the watch-star mission', () => {
     const watchStar = MISSION_CATALOG.find((m) => m.id === 'watch-star');
-    expect(watchStar.predicate.bodies.sort()).toEqual(Object.keys(STAR_DATA).sort());
+    expect([...watchStar.predicate.bodies].sort()).toEqual([...Object.keys(STAR_DATA), ...Object.keys(NEARBY_STARS)].sort());
   });
 
   // SPEC-KIDS-001 §8.1: <=45 Korean chars, one clause, 해요체, no English.
@@ -330,7 +330,7 @@ describe('createMissionEngine (REQ-PLAY-402/404/405)', () => {
     });
   });
 
-  it('defaults to the full catalog and three missions a day', () => {
+  it('defaults to the full catalog and five missions a day', () => {
     const engine = createMissionEngine({ store: memoryStore(), date: DATE });
     expect(engine.today().map((m) => m.id)).toEqual(
       missionsForDate(DATE, MISSION_CATALOG).map((m) => m.id)

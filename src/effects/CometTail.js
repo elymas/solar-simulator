@@ -72,7 +72,7 @@ export class CometTail {
    * @param {Object} data - Comet body data (distanceDisplay, eccentricity).
    */
   constructor(data) {
-    this._perihelion = data.distanceDisplay * (1 - data.eccentricity);
+    this._perihelion = data.distanceDisplay * (1 - (data.displayEccentricity ?? data.eccentricity));
 
     // Fixed layout, generated once. `_along` is each point's fraction of the
     // full tail length; squaring the uniform ramp packs points toward the

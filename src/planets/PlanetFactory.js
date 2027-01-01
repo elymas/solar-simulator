@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { MODEL_MAPS, shapeModel } from './surfaceModels.js';
 import { PLANET_DATA, MOON_DATA, STAR_DATA } from './planetData.js';
-import { TEXTURE_MAP, TEXTURE_HIRES_MAP } from '../utils/constants.js';
+import { EARTH_RIG, TEXTURE_MAP, TEXTURE_HIRES_MAP } from '../utils/constants.js';
 import { OrbitalMechanics } from './OrbitalMechanics.js';
 import { TextureTierManager } from './TextureTierManager.js';
 import { CometTail } from '../effects/CometTail.js';
@@ -148,6 +149,7 @@ export class PlanetFactory {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'sun';
+    mesh.rotation.set(0, 0, THREE.MathUtils.degToRad(data.axialTilt), 'ZXY');
     this.scene.add(mesh);
 
     this.planets.sun = {
@@ -169,12 +171,13 @@ export class PlanetFactory {
     // Create moons for all planets that have them
     for (const [parentKey, moons] of Object.entries(MOON_DATA)) {
       if (this.planets[parentKey]) {
-        for (const moonData of moons) {
-          this._createSatellite(parentKey, moonData);
+        for (const [i,moonData] of moons.entries()) {
+          this._createSatellite(parentKey, moonData, i);
         }
       }
     }
 
+    this._updateSatellites(0);
     // Create Saturn's rings
     if (this.planets.saturn) {
       this._createSaturnRings();
@@ -192,20 +195,23 @@ export class PlanetFactory {
 
     // MeshStandardMaterial makes planets respond to the Sun's light (day/night
     // terminator). Texture loads asynchronously; missing files degrade to the
-    // body's flat color via _applyPlanetTexture (F1 dwarfs ship without art).
+    // body's flat color via _applyPlanetTexture.
     const material = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       roughness: 1,
       metalness: 0,
     });
-    this._applyPlanetTexture(material, key, data.color);
+    // Schematic textures are needed only for a close look. Avoid decoding
+    // 25 maps at boot for bodies that are still a few pixels across.
+    if (MODEL_MAPS[key]) material.color.set(data.color);
+    else this._applyPlanetTexture(material, key, data.color);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = key;
+    shapeModel(key,mesh);
 
-    // Apply axial tilt
-    if (data.axialTilt) {
-      mesh.rotation.z = THREE.MathUtils.degToRad(data.axialTilt);
-    }
+    // Spin in local coordinates before tilting. With XYZ the axis and
+    // Saturn's attached rings would sweep a cone once every rotation.
+    mesh.rotation.set(0, 0, THREE.MathUtils.degToRad(data.axialTilt || 0), 'ZXY');
 
     // Set initial position using orbital mechanics
     const pos = OrbitalMechanics.calculatePosition(data, 0);
@@ -250,7 +256,7 @@ export class PlanetFactory {
    * @param {string} parentKey - Parent planet key (e.g., 'earth', 'mars').
    * @param {Object} moonData - Moon data object.
    */
-  _createSatellite(parentKey, moonData) {
+  _createSatellite(parentKey, moonData, index) {
     const geometry = new THREE.SphereGeometry(moonData.displayRadius, 16, 16);
 
     let material;
@@ -270,10 +276,15 @@ export class PlanetFactory {
 
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = moonData.key;
+    shapeModel(moonData.key,mesh);
     mesh.position.set(moonData.distanceDisplay, 0, 0);
 
     const pivot = new THREE.Group();
     pivot.name = `${moonData.key}Pivot`;
+    // Schematic equatorial planes, except for the Moon's inclined orbit.
+    pivot.rotation.order = 'ZXY';
+    if (parentKey === 'earth') pivot.rotation.x = THREE.MathUtils.degToRad(EARTH_RIG.moonInclinationDeg);
+    else pivot.rotation.z = this.planets[parentKey].mesh.rotation.z;
     pivot.add(mesh);
 
     this.scene.add(pivot);
@@ -285,6 +296,7 @@ export class PlanetFactory {
       pivot,
       parentKey,
       isSatellite: true,
+      orbit: { ...moonData, phaseDeg:moonData.key === 'nereid' ? 0 : index * 137.5 },
     };
   }
 
@@ -297,7 +309,14 @@ export class PlanetFactory {
     const innerRadius = saturnData.displayRadius * 1.2;
     const outerRadius = saturnData.displayRadius * 2.2;
 
-    const geometry = new THREE.RingGeometry(innerRadius, outerRadius, 64);
+    const geometry = new THREE.RingGeometry(innerRadius, outerRadius, 160);
+    // The strip encodes density along its x-axis. Planar UVs would print
+    // straight bars across the rings and turn them with Saturn's rotation.
+    const { position, uv } = geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const r = Math.hypot(position.getX(i), position.getY(i));
+      uv.setXY(i, (r - innerRadius) / (outerRadius - innerRadius), .5);
+    }
     const material = new THREE.MeshBasicMaterial({
       map: this._loadTexture(TEXTURE_MAP.saturnRing),
       side: THREE.DoubleSide,
@@ -393,10 +412,10 @@ export class PlanetFactory {
 
       // Self-rotation
       if (data.rotationPeriod) {
-        // rotationPeriod is in hours, convert to radians per second
-        const rotationSpeed = (2 * Math.PI) / (Math.abs(data.rotationPeriod) * 3600);
-        const direction = data.rotationPeriod < 0 ? -1 : 1;
-        mesh.rotation.y += direction * rotationSpeed * delta * 86400;
+        // One time coordinate for spin, orbit, pause, fast-forward and reset.
+        // Tilts past 90° already reverse the spin axis (Venus and Uranus).
+        const hours = data.axialTilt > 90 ? Math.abs(data.rotationPeriod) : data.rotationPeriod;
+        mesh.rotation.y = (2 * Math.PI * 24 * timeDays) / hours;
       }
 
       // Orbital position (skip sun)
@@ -414,7 +433,7 @@ export class PlanetFactory {
 
     // Rotate Earth cloud layer slightly faster than Earth
     if (this.earthClouds) {
-      this.earthClouds.rotation.y += 0.02 * delta;
+      this.earthClouds.rotation.y = 0.02 * timeDays;
     }
   }
 
@@ -433,10 +452,16 @@ export class PlanetFactory {
 
         pivot.position.copy(parent.mesh.position);
 
-        const period = Math.abs(moonData.orbitalPeriod);
-        const direction = moonData.retrograde === true ? -1 : 1;
-        const angle = direction * ((2 * Math.PI) / period) * timeDays;
-        pivot.rotation.y = angle;
+        const {mesh,orbit} = this.planets[moonData.key];
+        const {x,z} = OrbitalMechanics.calculatePosition(orbit,timeDays);
+        const direction = moonData.retrograde ? -1 : 1;
+        pivot.rotation.y = direction * Math.atan2(-z,x);
+        mesh.position.x = Math.hypot(x,z);
+        // Synchronous moons keep one face toward their planet in this model.
+        // Nereid rotates independently along its visibly eccentric path.
+        if (moonData.key === 'nereid') {
+          mesh.rotation.y = 2 * Math.PI * 24 * timeDays / moonData.rotationPeriod - pivot.rotation.y;
+        }
       }
     }
   }
@@ -448,6 +473,11 @@ export class PlanetFactory {
    * @param {string} key - Focused body key.
    */
   onFocus(key) {
+    const planet = this.planets[key];
+    if (planet && MODEL_MAPS[key] && !planet.modelRequested) {
+      planet.modelRequested = true;
+      this._applyPlanetTexture(planet.mesh.material, key, planet.data.color);
+    }
     this._upgradeTexture(key);
     this._raiseLOD(key);
   }
@@ -520,6 +550,7 @@ export class PlanetFactory {
   _swapSegments(planet, segments) {
     planet.mesh.geometry.dispose();
     planet.mesh.geometry = new THREE.SphereGeometry(planet.data.displayRadius, segments, segments);
+    shapeModel(planet.mesh.name, planet.mesh);
   }
 
   /**

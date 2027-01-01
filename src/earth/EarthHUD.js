@@ -1,3 +1,6 @@
+import { icon, orb } from '../ui/visuals.js';
+import { isAvailable, isMuted, setMuted, speakBody } from '../audio/tts.js';
+import { PLANET_DATA, SUN_SAFETY_KO } from '../planets/planetData.js';
 import { ECLIPSE_TABLE, ECLIPSE_DIAGRAM_INTRO, ECLIPSE_SCALE_NOTE, getEclipseTypeInfo } from '../utils/eclipseData.js';
 import { EARTH_VIEW_DEFAULTS } from '../utils/constants.js';
 import { STR } from '../ui/strings.js';
@@ -196,14 +199,17 @@ export class EarthHUD {
   _createDOM() {
     this.el = document.createElement('div');
     this.el.className = 'earth-hud';
+    this.el.id = 'earth-instruments';
+    this.el.setAttribute('role','region');
+    this.el.setAttribute('aria-label','지구 관찰 도구');
     const eclipseOptions = ECLIPSE_TABLE
-      .map((e, i) => `<option value="${i}">${e.name} (${e.date.slice(0, 10)})</option>`)
+      .map((e, i) => `<option value="${i}">${e.date.slice(0, 10)} · ${e.name.split(' · ')[0]}</option>`)
       .join('');
 
     this.el.innerHTML = `
       <h2 class="earth-hud-title">${STR.earthTitle}</h2>
-      <div class="earth-hud-row"><span class="earth-hud-label">${STR.earthSubSolar}</span><span class="earth-hud-value" data-field="subsolar">—</span></div>
-      <div class="earth-hud-row"><span class="earth-hud-label">${STR.earthTerminator}</span><span class="earth-hud-value" data-field="terminator">—</span></div>
+      <div class="earth-hud-row" hidden><span class="earth-hud-label">${STR.earthSubSolar}</span><span class="earth-hud-value" data-field="subsolar">—</span></div>
+      <div class="earth-hud-row" hidden><span class="earth-hud-label">${STR.earthTerminator}</span><span class="earth-hud-value" data-field="terminator">—</span></div>
       <div class="earth-hud-section">
         <span class="earth-hud-label">${STR.earthRotationSpeed}</span>
         <div class="earth-hud-speed-row">
@@ -217,12 +223,16 @@ export class EarthHUD {
         <a class="earth-hud-credit" data-field="flight-credit" href="https://opensky-network.org/" target="_blank" rel="noopener noreferrer">${STR.earthFlightCredit}</a>
       </div>
       <div class="earth-hud-section">
+        <div class="sun-safety">${SUN_SAFETY_KO}</div>
         <select class="earth-hud-eclipse-select" data-field="eclipse-preset" aria-label="${STR.earthEclipseSelectLabel}">
           <option selected disabled>${STR.earthEclipseSelectPlaceholder}</option>
           ${eclipseOptions}
         </select>
-        <button class="earth-hud-toggle" type="button" data-action="find-eclipse">${STR.earthFindNextEclipse}</button>
-        <button class="earth-hud-toggle" type="button" data-toggle="eclipse">${STR.earthEclipseOn}</button>
+        <div class="eclipse-controls">
+          <button class="earth-hud-toggle" type="button" data-action="find-eclipse">${STR.earthFindNextEclipse}</button>
+          <button class="earth-hud-toggle" type="button" data-toggle="eclipse">${STR.earthEclipseOn}</button>
+          <div class="eclipse-picture" role="img" hidden></div>
+        </div>
         <div class="earth-hud-note" data-field="eclipse-detail">${ECLIPSE_DIAGRAM_INTRO}</div>
       </div>
       <div class="earth-hud-section">
@@ -290,7 +300,8 @@ export class EarthHUD {
     // Toggle button (mirrors PlanetList's toggle for the sidebar).
     this._toggleBtn = document.createElement('button');
     this._toggleBtn.className = 'earth-hud-toggle-btn';
-    this._toggleBtn.innerHTML = '&#9776;';
+    this._toggleBtn.setAttribute('aria-controls', this.el.id);
+    this._toggleBtn.setAttribute('aria-label', STR.earthHudToggleTitle);
     this._toggleBtn.title = STR.earthHudToggleTitle;
     this._toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -298,32 +309,90 @@ export class EarthHUD {
     });
     this._toggleBtn.addEventListener('mousedown', (e) => e.stopPropagation());
     this._toggleBtn.addEventListener('touchstart', (e) => e.stopPropagation());
+    this._createToolbar();
     document.body.appendChild(this._toggleBtn);
   }
 
-  /**
-   * Toggle panel collapse state (manual, via the toggle button).
-   */
-  _toggleCollapse() {
-    this._collapsed = !this._collapsed;
-    if (this._collapsed) {
-      this.el.classList.add('collapsed');
-    } else {
-      this.el.classList.remove('collapsed');
-    }
+  _createToolbar() {
+    this.toolbar = document.createElement('nav');
+    this.toolbar.className = 'earth-toolbar';
+    this.toolbar.setAttribute('aria-label','지구 탐험');
+    this.toolbar.innerHTML = `
+      <button class="earth-moon" aria-label="달로 가기"></button>
+      <button class="earth-audio"></button>
+      <button class="earth-play"></button>
+    `;
+    this.toolbar.prepend(this.backButton);
+    const moon = this.toolbar.querySelector('.earth-moon');
+    moon.append(orb('moon'));
+    moon.addEventListener('click', () => this.onMoon?.());
+    this._audio = this.toolbar.querySelector('.earth-audio');
+    this._audio.addEventListener('click', () => setMuted(!isMuted()));
+    this._play = this.toolbar.querySelector('.earth-play');
+    this._play.addEventListener('click', () => this.onTogglePlay?.());
+    this._onAudio = () => {
+      this._audio.hidden = !isAvailable();
+      this._audio.setAttribute('aria-label', isMuted() ? STR.timeSoundOff : STR.timeSoundOn);
+      this._audio.innerHTML = icon(isMuted() ? 'mute' : 'sound');
+      this.story.querySelector('.kid-replay').hidden = !isAvailable();
+    };
+    this.story = document.createElement('section');
+    this.story.className = 'earth-story';
+    this.story.setAttribute('aria-label','지구 이야기');
+    this.story.innerHTML = `
+      <div><p aria-live="polite"></p>
+        <button class="earth-experiment">${icon('hint')}낮과 밤 놀이</button>
+      </div>
+      <button class="kid-replay" aria-label="${STR.infoReplay}">${icon('sound')}</button>
+      <button class="kid-next" aria-label="다음 이야기">${icon('next')}</button>
+    `;
+    this.story.querySelector('.earth-experiment').onclick = () => this.onLab?.();
+    this.story.querySelector('.kid-replay').addEventListener('click', () => speakBody(PLANET_DATA.earth, this._storyIndex));
+    this.story.querySelector('.kid-next').addEventListener('click', () => {
+      this._setStory((this._storyIndex + 1) % PLANET_DATA.earth.factsKo.length);
+      speakBody(PLANET_DATA.earth, this._storyIndex);
+    });
+    document.body.append(this.toolbar, this.story);
+    this.setPlaying(true);
+    this._setStory(0);
+    this._onAudio();
+    window.addEventListener('solar-audio', this._onAudio);
   }
 
-  /**
-   * Auto-collapse on narrow screens by default. One-way: only ever collapses
-   * once, never auto-restores (mirrors PlanetList's _checkAutoHide).
-   */
+  _setStory(index) {
+    this._storyIndex = index;
+    this.story.querySelector('p').textContent = PLANET_DATA.earth.factsKo[index];
+  }
+
+  setPlaying(playing) {
+    this._play.innerHTML = icon(playing ? 'pause' : 'play');
+    this._play.setAttribute('aria-label', playing ? '지구 멈추기' : '지구 돌리기');
+  }
+
+  revealEclipse() {
+    // Align the stable picker below the sticky safety note. A sticky
+    // element's own scrolling position changes while the user scrolls.
+    this._eclipseSelect.scrollIntoView?.({block:'start'});
+  }
+
+  _toggleCollapse() {
+    this._setCollapsed(!this._collapsed);
+  }
+
+  _setCollapsed(collapsed) {
+    this._collapsed = collapsed;
+    if (!collapsed) document.querySelector('.discovery-notice')?.remove();
+    this.el.inert = collapsed;
+    this.el.classList.toggle('collapsed', collapsed);
+    this._toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    this._toggleBtn.innerHTML = icon(collapsed ? 'menu' : 'close');
+  }
+
   _checkAutoCollapse() {
-    if (window.innerWidth <= 768) {
-      if (!this._collapsed) {
-        this.el.classList.add('collapsed');
-        this._collapsed = true;
-      }
-    }
+    const compact = window.innerWidth <= 768 || window.innerHeight <= 500;
+    if (compact === this._compact) return;
+    this._compact = compact;
+    this._setCollapsed(compact);
   }
 
   /**
@@ -352,6 +421,7 @@ export class EarthHUD {
       default:
         text = STR.earthFlightOff;
     }
+    if (this._flightStatusEl.dataset.state === state && this._flightStatusEl.textContent === text) return;
     this._flightStatusEl.dataset.state = state;
     this._flightStatusEl.textContent = text;
     if (this._aircraftToggle) {
@@ -401,13 +471,18 @@ export class EarthHUD {
    */
   setEclipseInfo(eclipse) {
     if (!this._eclipseDetailEl) return;
+    const diagram = this.el.querySelector('.eclipse-picture');
+    diagram.hidden = !eclipse;
+    this._eclipseSelect.selectedIndex = ECLIPSE_TABLE.indexOf(eclipse) + 1;
     if (!eclipse) {
       this._eclipseDetailEl.textContent = ECLIPSE_DIAGRAM_INTRO;
       return;
     }
     const { label, description } = getEclipseTypeInfo(eclipse.type);
+    diagram.dataset.type = eclipse.type;
+    diagram.setAttribute('aria-label', label + ' 때의 모습');
     const when = eclipse.date.slice(0, 10);
-    this._eclipseDetailEl.textContent = `${label} — ${eclipse.name} (${when}). ${description} ${ECLIPSE_SCALE_NOTE}`;
+    this._eclipseDetailEl.textContent = `${label} · ${eclipse.name} · ${when} (세계시)\n${description} ${ECLIPSE_SCALE_NOTE}`;
   }
 
   /**
@@ -426,16 +501,24 @@ export class EarthHUD {
    * @param {string} [info.terminator]
    */
   setInfo({ subSolar, terminator } = {}) {
-    if (subSolar != null) this._subSolarEl.textContent = subSolar;
-    if (terminator != null) this._terminatorEl.textContent = terminator;
+    for (const [element, value] of [[this._subSolarEl,subSolar], [this._terminatorEl,terminator]]) {
+      if (value == null) continue;
+      element.textContent = value;
+      element.parentNode.hidden = !value;
+    }
   }
 
   show() {
+    this.toolbar.hidden = this.story.hidden = false;
+    this._setStory(0);
+    this._onAudio();
+    if (this._compact) this._setCollapsed(true);
     this.el.style.display = '';
     if (this._toggleBtn) this._toggleBtn.style.display = '';
   }
 
   hide() {
+    this.toolbar.hidden = this.story.hidden = true;
     this.el.style.display = 'none';
     if (this._toggleBtn) this._toggleBtn.style.display = 'none';
   }
@@ -444,6 +527,9 @@ export class EarthHUD {
    * Remove the HUD from the DOM (mobile dispose / view teardown).
    */
   dispose() {
+    this.toolbar.remove();
+    this.story.remove();
+    window.removeEventListener('solar-audio',this._onAudio);
     if (this.el && this.el.parentNode) this.el.parentNode.removeChild(this.el);
     if (this._toggleBtn && this._toggleBtn.parentNode) this._toggleBtn.parentNode.removeChild(this._toggleBtn);
     window.removeEventListener('resize', this._resizeHandler);

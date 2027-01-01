@@ -10,6 +10,18 @@ import { init as initSfx, unlockAudio } from '../audio/sfx.js';
 import { STR } from '../ui/strings.js';
 import { PLANET_DATA } from '../planets/planetData.js';
 
+// This integration suite exercises the real DOM and mission wiring in
+// jsdom. Actual GPU output is checked against dist by test-browser.mjs.
+vi.mock('../play/SizeCompareScene.js', async original => ({
+  ...await original(),
+  SizeCompareScene: class {
+    constructor({canvas}) { this.canvas = canvas; }
+    show() {}
+    resize() {}
+    dispose() {}
+  },
+}));
+
 const DATE = new Date('2026-08-12T09:00:00');
 const NEXT_DAY = new Date('2026-08-13T09:00:00');
 
@@ -226,13 +238,14 @@ describe('SolarSystemView mission + play surfaces (SPEC-PLAY-001 M2/M5)', () => 
   });
 
   describe('praise flow (REQ-PLAY-404, AC-PLAY-404)', () => {
-    it('celebrates, fanfares and speaks praise exactly once on completion', () => {
+    it('celebrates visually without replacing a spoken explanation', () => {
       // No pre-selection: the burst finds its home in the event itself, so a test
       // that props one up with an earlier pick can no longer hide a missing burst.
       emitFor(pendingMissionInScene());
 
-      expect(audio.spoken).toEqual([STR.playPraise]);
-      expect(audio.oscillators).toBeGreaterThan(0);
+      expect(audio.spoken).toEqual([]);
+      expect(audio.oscillators).toBe(0);
+      expect(document.querySelector('.discovery-notice').textContent).toContain('새 스티커');
       expect(view._praise.activeCount).toBeGreaterThan(0);
     });
 
@@ -289,19 +302,14 @@ describe('SolarSystemView mission + play surfaces (SPEC-PLAY-001 M2/M5)', () => 
       expect(burst.mock.calls[0][0].z).toBeCloseTo(planetFactory.planets[key].mesh.position.z);
     });
 
-    // The TTS channel keeps only the newest utterance, so a selection that also
-    // completes a mission must narrate the body FIRST and praise LAST — otherwise
-    // the body's fact talks over the praise it just triggered. M5 deviation 7 put
-    // `emitPlayEvent('select')` after `speakBody` for this reason; nothing locked
-    // it until now, and the burst fix lives in the same few lines.
-    it('narrates the body before the praise, so praise is the last thing heard', () => {
+    it('keeps the selection story playing through the reward', () => {
       const mission = pendingMissionInScene();
       audio.spoken.length = 0;
 
       view._select(mission.predicate.bodies[0]);
 
-      expect(audio.spoken.length).toBeGreaterThan(1); // body fact + praise
-      expect(audio.spoken.at(-1)).toBe(STR.playPraise);
+      expect(audio.spoken).toHaveLength(1);
+      expect(audio.spoken[0]).not.toBe(STR.playPraise);
     });
 
     // Regression, evaluator MUST-FIX 1 (AC-PLAY-404, acceptance §2 Scenario 3):

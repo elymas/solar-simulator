@@ -105,3 +105,45 @@ describe('PlanetFactory focus: hi-res tier + LOD (REQ-290, REQ-220, TASK-009/010
     expect(factory.planets.earth.mesh.geometry.parameters.widthSegments).toBe(base);
   });
 });
+
+describe('rotation, ring projection and satellite orbits', () => {
+  it('keeps the pole fixed through a spin and represents retrograde rotation only once', () => {
+    const factory = new PlanetFactory(new THREE.Scene(),stubSceneManager());
+    const north = new THREE.Vector3(0,1,0);
+    for (const key of ['earth','saturn','venus','uranus']) {
+      factory.update(0,0);
+      const {mesh,data} = factory.planets[key];
+      const pole = north.clone().applyQuaternion(mesh.quaternion);
+      const before = new THREE.Vector3(1,0,0).applyQuaternion(mesh.quaternion);
+      factory.update(Math.abs(data.rotationPeriod) / 96,0);
+      expect(north.clone().applyQuaternion(mesh.quaternion).distanceTo(pole)).toBeLessThan(1e-6);
+      const after = new THREE.Vector3(1,0,0).applyQuaternion(mesh.quaternion);
+      expect(Math.sign(before.cross(after).y),key).toBe(Math.sign(data.rotationPeriod));
+    }
+  });
+
+  it('wraps the Saturn strip radially and keeps all seven moons clear of the rings', () => {
+    const factory = new PlanetFactory(new THREE.Scene(),stubSceneManager());
+    const {geometry} = factory.saturnRing;
+    const {innerRadius,outerRadius} = geometry.parameters;
+    const {position,uv} = geometry.attributes;
+    for (let i=0; i<position.count;i++) {
+      const r = Math.hypot(position.getX(i),position.getY(i));
+      expect(uv.getX(i)).toBeCloseTo((r - innerRadius)/(outerRadius-innerRadius),5);
+    }
+    for (const {parentKey,data} of Object.values(factory.planets)) {
+      if (parentKey === 'saturn') expect(data.distanceDisplay*(1-data.eccentricity)-data.displayRadius).toBeGreaterThan(outerRadius);
+    }
+  });
+
+  it('puts Nereid on an eccentric orbit outside Triton and returns to the same position', () => {
+    const factory = new PlanetFactory(new THREE.Scene(),stubSceneManager());
+    const {mesh,data} = factory.planets.nereid;
+    const near = mesh.position.length();
+    expect(near - data.displayRadius).toBeGreaterThan(27.5);
+    factory.update(data.orbitalPeriod/2,0);
+    expect(mesh.position.length()/near).toBeCloseTo((1+data.eccentricity)/(1-data.eccentricity),5);
+    factory.update(data.orbitalPeriod,0);
+    expect(mesh.position.length()).toBeCloseTo(near,5);
+  });
+});

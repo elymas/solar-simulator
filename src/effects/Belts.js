@@ -184,7 +184,7 @@ export class Belt {
   _writeInstance(i, simTime) {
     const d = this._data;
     const r = d.radius[i];
-    const a = d.angle[i] + d.drift[i] * simTime;
+    const a = d.angle[i] - d.drift[i] * simTime;
     const inc = d.inclination[i];
     const inPlane = r * Math.sin(a);
     _pos.set(r * Math.cos(a), inPlane * Math.sin(inc) + d.height[i], inPlane * Math.cos(inc));

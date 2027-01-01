@@ -5,10 +5,9 @@
 // take of this exact sentence?" — and plays it if so. tts.js asks before falling
 // back to the device's own speech engine.
 //
-// EVERY PATH DEGRADES TO "no". A missing manifest, a 404, a decode error, an
-// autoplay refusal: all of them return false and the caller speaks the line with
-// the platform voice instead. Narration is an enhancement, never a blocker, and
-// that rule does not change just because the voice got better.
+// Synchronous failure returns false. A rejected play() or a later decode error
+// triggers onFailure only if this take is still current. Replaced and muted
+// takes cannot start an unwanted device voice.
 
 // Plain concatenation, not `new URL`: BASE_URL is a ROOT-RELATIVE path
 // ('/solar-simulator/' on Pages, '/' in dev and under vitest), and the URL
@@ -23,7 +22,6 @@ const MANIFEST_URL = `${TTS_DIR}manifest.json`;
 let manifest = null; // id -> text, or null until loaded
 let loading = null;
 let current = null; // the one HTMLAudioElement in flight
-let unlocked = false;
 
 /**
  * Reverse the manifest into text -> id.
@@ -77,32 +75,21 @@ export function has(text) {
   return byText.has(String(text || '').trim());
 }
 
-/**
- * iOS will not play audio that did not start inside a user gesture, and it
- * remembers that per ELEMENT. Priming one silent element on the first tap is what
- * lets a later visual event — an alignment banner, a meteor shower — speak at all.
- * Called from the same gesture that unlocks the effects channel.
- */
-export function unlock() {
-  if (unlocked || typeof Audio === 'undefined') return;
-  unlocked = true;
-  try {
-    const primer = new Audio();
-    primer.muted = true;
-    // A play() that rejects is the expected case on a browser that needs no
-    // unlocking; the rejection is swallowed rather than surfaced.
-    primer.play?.().catch(() => {});
-  } catch {
-    // No Audio constructor: the caller's fallback handles it.
-  }
+/** True while a first tap may still be waiting for the narration index. */
+export function pending() {
+  return manifest === null && loading !== null;
 }
 
-/**
- * Play the recorded take for a sentence.
- * @param {string} text
- * @returns {boolean} false when there is nothing to play, so the caller can fall back
- */
-export function play(text) {
+export function ready() {
+  return byText.size > 0 && typeof Audio !== 'undefined';
+}
+
+export function playing() {
+  return Boolean(current);
+}
+
+/** Returns false when no recorded take can start synchronously. */
+export function play(text, onFailure) {
   const id = byText.get(String(text || '').trim());
   if (!id || typeof Audio === 'undefined') return false;
   stop();
@@ -110,10 +97,14 @@ export function play(text) {
     const el = new Audio(`${TTS_DIR}${id}.mp3`);
     current = el;
     el.addEventListener('ended', () => { if (current === el) current = null; });
-    // A rejected play() means the browser refused (autoplay policy, decode
-    // failure). The line is then simply not spoken — falling back here would
-    // double-speak, because this returned true synchronously.
-    el.play?.().catch(() => { if (current === el) current = null; });
+    const failed = () => {
+      // An aborted request must never interrupt the newer story or undo mute.
+      if (current !== el) return;
+      current = null;
+      onFailure?.();
+    };
+    el.addEventListener('error', failed, { once: true });
+    el.play()?.catch(failed);
     return true;
   } catch {
     current = null;
@@ -124,13 +115,14 @@ export function play(text) {
 /** Stop whatever is playing. Mirrors speechSynthesis.cancel(). */
 export function stop() {
   if (!current) return;
-  try {
-    current.pause();
-    current.currentTime = 0;
-  } catch {
-    // Detached or already ended.
-  }
+  const el = current;
   current = null;
+  try {
+    el.pause();
+    el.currentTime = 0;
+  } catch {
+    // Already detached.
+  }
 }
 
 /** Test seam: install a manifest without a network round trip. */

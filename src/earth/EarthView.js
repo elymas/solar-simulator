@@ -8,10 +8,11 @@ import { AuroraEffect, selectAuroraTier } from '../effects/AuroraEffect.js';
 import { MeteorShower } from '../effects/MeteorShower.js';
 import { AircraftLayer } from '../effects/AircraftLayer.js';
 import { FlightDataService, FLIGHT_STATE } from '../data/FlightDataService.js';
-import { detectEclipsesInRange, findNextEclipse } from '../utils/eclipseData.js';
+import { detectEclipsesInRange, findNextEclipse, ECLIPSE_TABLE } from '../utils/eclipseData.js';
 import { detectShowerEntries, isShowerActive } from '../utils/meteorData.js';
 import { ISSMarker, ISS_FACTS } from './ISSMarker.js';
-import { speak } from '../audio/tts.js';
+import { PLANET_DATA } from '../planets/planetData.js';
+import { speak, speakBody } from '../audio/tts.js';
 import { STR } from '../ui/strings.js';
 import { TOUCH_TAP_MAX_DRAG_PX } from '../controls/InteractionManager.js';
 import { emitPlayEvent } from '../play/playEvents.js';
@@ -141,6 +142,8 @@ export class EarthView {
     const aspect = this._win ? this._win.innerWidth / this._win.innerHeight : 16 / 9;
     this.camera = new THREE.PerspectiveCamera(fov, aspect, near, far);
     this.camera.position.set(position.x, position.y, position.z);
+    this.camera.zoom = Math.min(1, 1.35 * aspect);
+    this.camera.updateProjectionMatrix();
     this.camera.lookAt(0, 0, 0);
   }
 
@@ -247,6 +250,12 @@ export class EarthView {
    * Wire the SPEC-EARTH-002 HUD controls to their handlers.
    */
   _wireHudControls() {
+    this._hud.onLab = () => emitPlayEvent('open-lab', {id:'rotation'});
+    this._hud.onMoon = () => this._onExitRequest?.('moon');
+    this._hud.onTogglePlay = () => {
+      this._simApi?.togglePlay?.();
+      this._hud.setPlaying(this._simApi?.isPlaying?.() ?? true);
+    };
     this._hud.onToggleAircraft = () => this._toggleAircraft();
     this._hud.onSelectEclipse = (eclipse) => this._jumpToEclipse(eclipse);
     this._hud.onFindNextEclipse = () => this._findNextEclipse();
@@ -267,15 +276,17 @@ export class EarthView {
   _jumpToEclipse(eclipse) {
     if (!eclipse) return;
     if (this._simApi) this._simApi.setSimTime(eclipse.simDay);
+    if (this._eclipseEnabled && eclipse.type.startsWith('solar')) speakBody(PLANET_DATA.sun, 0);
     this._prevSimDay = eclipse.simDay;
     this._showEclipse(eclipse);
+    this._hud?.revealEclipse();
   }
 
   /** Fast-forward to the next eclipse within the bounded window (REQ-540). */
   _findNextEclipse() {
     if (!this._simApi) return;
     const next = findNextEclipse(this._simApi.getSimTime());
-    if (next) this._jumpToEclipse(next);
+    this._jumpToEclipse(next ?? ECLIPSE_TABLE[0]);
   }
 
   /**
@@ -404,7 +415,11 @@ export class EarthView {
     // mission listens for this.
     emitPlayEvent('view-enter', { view: 'EARTH' });
     this._build();
-    if (this._hud) this._hud.show();
+    if (this._hud) {
+      this._hud.show();
+      this._hud.setPlaying(this._simApi?.isPlaying?.() ?? true);
+      if (_fromState) this._hud.backButton.focus({preventScroll:true});
+    }
     if (this.controls) this.controls.enabled = true;
   }
 
@@ -433,7 +448,8 @@ export class EarthView {
       this._simApi.setSimTime(this._simApi.getSimTime() + delta * speed);
     }
 
-    if (this._rig) this._rig.update(delta, speed);
+    if (this._rig?.setTime && this._simApi) this._rig.setTime(this._simApi.getSimTime());
+    else this._rig?.update(delta, speed);
     this._detectShowers();
     this._detectEclipses();
     // Single, unconditional owner of the (prevDay, currDay] window close: both
@@ -506,7 +522,7 @@ export class EarthView {
     this._noticedShowerId = shower.id;
     const text = STR.earthMeteorNotice(shower.koreanName);
     if (this._hud) this._hud.setMeteorNotice(text);
-    speak(text);
+    speak(text, { passive: true });
   }
 
   /**
@@ -551,6 +567,7 @@ export class EarthView {
    */
   onResize(width, height) {
     this.camera.aspect = width / height;
+    this.camera.zoom = Math.min(1, 1.35 * this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
 

@@ -97,7 +97,7 @@ export class ViewManager {
     if (this.solarView.mount) this.solarView.mount(this.renderCore.renderer, this.renderCore.composer);
     if (this.earthView.mount) this.earthView.mount(this.renderCore.renderer, this.renderCore.composer);
     if (this.earthView.setExitRequestHandler) {
-      this.earthView.setExitRequestHandler(() => this.exitToSolar());
+      this.earthView.setExitRequestHandler((destination) => this.exitToSolar(destination));
     }
     if (this.solarView.setEarthSelectHandler) {
       this.solarView.setEarthSelectHandler(() => this.enterEarth());
@@ -134,7 +134,10 @@ export class ViewManager {
     if (!this._win) return;
     this._win.addEventListener('hashchange', () => this._onHashChange());
     this._win.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape' && this.state === VIEW_STATES.EARTH) this.exitToSolar();
+      if (!e.defaultPrevented && e.code === 'Escape' && this.state === VIEW_STATES.EARTH) {
+        e.preventDefault();
+        this.exitToSolar();
+      }
     });
     this._win.addEventListener('resize', () => this._onResize());
 
@@ -150,6 +153,7 @@ export class ViewManager {
       this._running = false;
     });
     canvas.addEventListener('webglcontextrestored', () => {
+      this._clock.getDelta(); // Discard paused time instead of jumping ahead on restore.
       this._running = true;
     });
   }
@@ -220,14 +224,16 @@ export class ViewManager {
    * Request a transition back to the solar overview (back button / Escape /
    * browser back). No-op unless currently resting in EARTH.
    */
-  exitToSolar() {
+  exitToSolar(destination) {
     if (!canTransition(this.state, VIEW_STATES.TO_SOLAR)) return;
+    this.solarView.prepareReturn?.(destination);
     this.state = VIEW_STATES.TO_SOLAR;
     this._transition({
       swap: () => {
         this.earthView.onExit();
         this.activeView = this.solarView;
         this.solarView.onEnter(VIEW_STATES.EARTH);
+        if (destination === 'moon') this.solarView.openMoon?.();
         // Restore the solar ladder (no aurora/meteors) and drop the Earth shed hooks.
         if (this.renderCore.setDegradeSteps) this.renderCore.setDegradeSteps(DEGRADE_STEPS);
         this.renderCore.onAuroraShed = null;

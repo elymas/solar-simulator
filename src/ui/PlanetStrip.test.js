@@ -176,11 +176,12 @@ describe('PlanetStrip selection sync (REQ-MOB-303, AC-MOB-303)', () => {
 });
 
 describe('PlanetStrip is registry-driven (REQ-MOB-305, AC-MOB-305)', () => {
-  it('renders exactly the top-level registry bodies, in registry order', () => {
+  it('keeps registry order and inserts the Moon beside Earth', () => {
     const strip = new PlanetStrip();
     const rendered = [...strip.el.querySelectorAll('.planet-strip-item')].map((b) => b.dataset.key);
     expect(rendered).toEqual([
-      ...Object.keys(PLANET_DATA), ...Object.keys(BELT_DATA), ...Object.keys(STAR_DATA),
+      ...Object.keys(PLANET_DATA).flatMap((key) => key === 'earth' ? [key,'moon'] : [key]),
+      ...Object.keys(BELT_DATA), ...Object.keys(STAR_DATA),
     ]);
   });
 
@@ -200,9 +201,10 @@ describe('PlanetStrip is registry-driven (REQ-MOB-305, AC-MOB-305)', () => {
     }
   });
 
-  it('excludes moons — the strip lists top-level bodies only (spec.md §6)', () => {
+  it('keeps the Moon one tap from home beside Earth while other moons use the parent', () => {
     const strip = new PlanetStrip();
-    expect(strip._buttons.moon).toBeUndefined();
+    expect(strip._buttons.earth.nextElementSibling).toBe(strip._buttons.moon);
+    expect(strip._buttons.moon.getAttribute('aria-label')).toBe('달 보기');
     expect(strip._buttons.io).toBeUndefined();
   });
 

@@ -49,7 +49,7 @@ describe('EventBanner celebration (REQ-EVT-303, AC-EVT-303)', () => {
     banner.show(STR.eventAlignment);
 
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(STR.eventAlignment);
+    expect(speak).toHaveBeenCalledWith(STR.eventAlignment, { passive: true });
   });
 
   it('auto-dismisses after its display window', () => {

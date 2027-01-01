@@ -134,6 +134,22 @@ describe('InteractionManager touch selection (SPEC-MOBILE-001)', () => {
     return { interaction, start, end };
   };
 
+  it('ignores the synthetic click that follows a touch tap, then accepts a mouse', () => {
+    const { interaction, start, end } = touchSetup();
+    interaction._raycastPlanet = () => 'sun';
+    const selected = [];
+    interaction.onSelect = (key) => selected.push(key);
+    interaction._onTouchStart(start([100, 100]));
+    interaction._onTouchEnd(end(100, 100));
+    const event = {target:interaction.renderer.domElement, clientX:100, clientY:100};
+    interaction._onClick(event);
+    expect(selected).toEqual(['sun']);
+    interaction._onPointerDown({...event, pointerType:'mouse'});
+    interaction._raycastPlanet = () => 'moon';
+    interaction._onClick(event);
+    expect(selected).toEqual(['sun', 'moon']);
+  });
+
   it('does not select a body when a single-finger drag passes over it (the defect)', () => {
     const { interaction, start, end } = touchSetup();
     interaction._raycastPlanet = () => 'mars';

@@ -1,21 +1,13 @@
 // Size-comparison lineup (SPEC-PLAY-001 REQ-PLAY-101..104).
 //
-// The lineup is now DRAWN IN 3D (SizeCompareScene) inside a DOM overlay that
-// still owns the chrome: the backdrop, the spoken fact, the close button and the
-// accessible labels. The 2D disc row it replaces is described in git history.
-//
-// What did NOT change is the claim being made. The row IS the width claim: the
-// big body spans LANE_WIDTH and each unit spans LANE_WIDTH / ratio, so laying
-// `count` of them side by side spans the big body exactly. That is why the scene
-// is orthographic — a perspective camera would widen the near end of the row and
-// the picture would stop matching the sentence. One geometry still serves both
-// REQ-PLAY-101 (count fact) and REQ-PLAY-102 (true relative diameters).
-//
-// REQ-PLAY-103 (opening this touches neither the main scene, the selection nor
-// the camera) used to hold because the class was all DOM. It now holds because
-// SizeCompareScene builds its OWN renderer/scene/camera and disposes them on
-// close — it never reaches for the shared render core.
+// The orthographic picture preserves the diameter ratio. The count is
+// rounded for the spoken example so a row can extend past the big body.
+// SizeCompareScene owns the drawing independently of the main solar view.
 
+import { widthGame } from './WidthGame.js';
+import { openDialog, closeDialog } from '../ui/dialog.js';
+import { cancel as cancelSpeech } from '../audio/tts.js';
+import { icon, orb } from '../ui/visuals.js';
 import { PLANET_DATA } from '../planets/planetData.js';
 import { STR } from '../ui/strings.js';
 import { speak as ttsSpeak } from '../audio/tts.js';
@@ -64,7 +56,8 @@ export function comparisonRows(key, data) {
     // Halves, not whole bodies: Earth/Mercury is 2.61, and "3개" would be 15%
     // off — past §8.1's ±10% window. "2개 반" is 4% off and is the wording the
     // hand-authored sizeComparisonKo for Mercury already uses.
-    const count = Math.round(ratio * 2) / 2;
+    // Use intact Moons so children can see the slight overhang (3.67:1).
+    const count = small.key === 'moon' && big.key === 'earth' ? 4 : Math.round(ratio * 2) / 2;
     if (count > MAX_COUNT) continue;
     // A count no half can state honestly is not spoken at all. Nearest-half
     // error is 0.25/ratio, so this only bites in the narrow 1.25–2.5 band —
@@ -107,6 +100,8 @@ function hexColor(color) {
 // A rounded count of 1 would read "지구 1개를 나란히 놓으면 금성 폭이에요!" — true,
 // useless, and confusing at five. Near-equal pairs get their own wording instead.
 function countFact(big, small, count) {
+  if (big.key === 'earth' && small.key === 'moon') return '달 4개를 놓으면 지구보다 조금 길어요!';
+  if (big.key === 'earth' && small.key === 'mars') return '화성 두 개가 지구보다 조금 더 길어요!';
   return count <= 1
     ? STR.playCompareSame(big.nameKo, small.nameKo)
     : STR.playCompareCount(small.nameKo, countPhrase(count), big.nameKo);
@@ -140,6 +135,8 @@ export class SizeCompare {
     speak = ttsSpeak,
     emit = emitPlayEvent,
     reducedMotion = false,
+    pictures = false,
+    surfaces,
     doc = document,
     createScene = (opts) => new SizeCompareScene(opts),
     win = typeof window !== 'undefined' ? window : null,
@@ -148,7 +145,8 @@ export class SizeCompare {
     this.emit = emit;
     this.reducedMotion = Boolean(reducedMotion);
     this.doc = doc;
-    this._createScene = createScene;
+    this._surfaces = surfaces;
+    this._createScene = pictures ? null : createScene;
     this._win = win;
     this._open = false;
     this._scenes = [];
@@ -156,10 +154,6 @@ export class SizeCompare {
 
     injectStyles(doc);
     this._build();
-    this._onKeyDown = (e) => {
-      if (e.key === 'Escape' && this._open) this.close();
-    };
-    this.doc.addEventListener('keydown', this._onKeyDown);
     // Rotating a phone changes the canvas box, and an orthographic frustum fitted
     // to the old box would crop the lineup — the one thing this picture may not do.
     this._onResize = () => { for (const scene of this._scenes) scene.resize(); };
@@ -180,21 +174,53 @@ export class SizeCompare {
     const rows = comparisonRows(key, data);
     if (!rows.length) return false;
 
+    this._stopScenes();
     this.rows = rows;
     // Reset before rendering: _renderRow appends to this, and a second open()
     // would otherwise hand _startScenes the previous opening's dead canvases.
     this._canvases = [];
-    this._panel.replaceChildren(this._closeBtn, ...rows.map((row) => this._renderRow(row)));
+    const first = rows[0];
+    const header = this.doc.createElement('div');
+    header.className = 'play-heading';
+    const replay = this.doc.createElement('button');
+    replay.className = 'compare-replay';
+    replay.innerHTML = icon('sound') + '다시 듣기';
+    replay.onclick = () => this.speak(first.factKo);
+    header.append(this._closeBtn, replay);
+    const rendered = rows.map((row) => this._renderRow(row));
+    this._panel.replaceChildren(header, ...rendered);
     this.doc.body.appendChild(this.el);
     this._open = true;
+    openDialog(this.el, () => this.close());
     // Strictly after the overlay is in the document: the scene sizes its frustum
     // from the canvas's laid-out box, which is 0x0 until then.
     this._startScenes(rows);
 
-    // The fact is spoken before the event so that, on the one body where opening
-    // also completes a mission (compare-sun), the praise lands last and the
-    // reward is what the child actually hears — the fact stays on screen in big
-    // type and one more tap replays it.
+    if (['moon', 'mars', 'sun'].includes(key)) {
+      const game = widthGame({ key, row:first, doc:this.doc, emit:this.emit });
+      const diagram = rendered[0].querySelector('.compare-diagram');
+      rendered[0].insertBefore(game, diagram);
+      diagram.hidden = true;
+      const scene = this._scenes.find((s) => s.canvas === this._canvases[0]);
+      scene?.stop?.();
+      if (scene) {
+        const view = this.doc.createElement('button');
+        view.className = 'size-switch';
+        view.textContent = '3D로 보기';
+        view.onclick = () => {
+          diagram.hidden = !diagram.hidden;
+          game.hidden = !diagram.hidden;
+          view.textContent = diagram.hidden ? '3D로 보기' : '직접 놓기';
+          if (diagram.hidden) scene.stop?.();
+          else {
+            scene.resize();
+            if (!this.reducedMotion) scene.start?.();
+          }
+        };
+        rendered[0].append(view);
+      }
+    }
+
     this.speak(rows[0].factKo);
     this.emit('size-compare', { body: key });
     return true;
@@ -204,15 +230,15 @@ export class SizeCompare {
   close() {
     if (!this._open) return;
     this._open = false;
-    // Before the overlay leaves the DOM: disposing frees the GPU context, which
-    // is what puts the app back to a single live WebGL context between openings.
+    closeDialog(this.el);
+    cancelSpeech();
     this._stopScenes();
     this.el.remove();
   }
 
   dispose() {
     this.close();
-    this.doc.removeEventListener('keydown', this._onKeyDown);
+
     if (this._win) this._win.removeEventListener('resize', this._onResize);
   }
 
@@ -230,13 +256,31 @@ export class SizeCompare {
     for (let i = 0; i < rows.length; i += 1) {
       const canvas = this._canvases[i];
       if (!canvas) continue;
-      try {
-        const scene = this._createScene({ canvas, reducedMotion: this.reducedMotion });
+      let scene;
+      if (this._createScene) try {
+        scene = this._createScene({ canvas, reducedMotion: this.reducedMotion, surfaces: this._surfaces });
         scene.show(rows[i]);
         this._scenes.push(scene);
+        continue;
       } catch {
-        // Leave the row as its text; nothing else in the overlay depends on it.
+        scene?.dispose();
       }
+      canvas.hidden = true;
+      const { big, small, ratio, count } = rows[i];
+      const scale = Math.max(ratio, count);
+      const chart = this.doc.createElement('div');
+      chart.className = 'picture-lineup';
+      chart.style.setProperty('--large', (ratio * 100 / scale) + '%');
+      chart.style.setProperty('--small', (100 / scale) + '%');
+      const lane = this.doc.createElement('div');
+      for (let n = 0; n < count; n++) {
+        const half = count - n < 1;
+        const piece = half ? this.doc.createElement('span') : orb(small.key, this.doc);
+        if (half) piece.className = 'half-tick';
+        lane.append(piece);
+      }
+      chart.append(orb(big.key, this.doc),lane);
+      canvas.after(chart);
     }
   }
 
@@ -264,7 +308,7 @@ export class SizeCompare {
 
     this._closeBtn = doc.createElement('button');
     this._closeBtn.className = 'sizecompare-close';
-    this._closeBtn.textContent = '×';
+    this._closeBtn.innerHTML = icon('close');
     this._closeBtn.setAttribute('aria-label', STR.playClose);
     this._closeBtn.addEventListener('click', () => this.close());
 
@@ -280,7 +324,7 @@ export class SizeCompare {
     fact.className = 'sizecompare-fact';
     fact.textContent = factKo;
 
-    const canvas = doc.createElement('canvas');
+    const canvas = this._surfaces?.take(doc) ?? doc.createElement('canvas');
     canvas.className = 'sizecompare-canvas';
     // The picture is decorative: everything it says is in the fact above it and
     // in the names below, both of which a screen reader already reads.
@@ -297,7 +341,16 @@ export class SizeCompare {
     legend.className = 'sizecompare-legend';
     legend.append(name(doc, big.nameKo), name(doc, small.nameKo));
 
-    row.append(fact, canvas, legend);
+    const diagram = doc.createElement('div');
+    diagram.className = 'compare-diagram';
+    diagram.append(canvas, legend);
+    if (count % 1) {
+      const note = doc.createElement('p');
+      note.className = 'scale-key';
+      note.textContent = '노란 눈금은 ' + small.nameKo + ' 지름의 절반이에요.';
+      diagram.append(note);
+    }
+    row.append(fact, diagram);
     return row;
   }
 }

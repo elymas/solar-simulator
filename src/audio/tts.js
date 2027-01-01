@@ -45,17 +45,21 @@ export function init({ synth: injectedSynth, storage: injectedStorage } = {}) {
   heldText = '';
   factCursor.clear();
   attachVoiceListener();
-  // Fire-and-forget: until it resolves, assets.play() answers "no" and every line
-  // takes the platform-voice path, which is exactly the pre-upgrade behaviour.
-  assets.init();
+  // The picture view can open before the narration index arrives. Only a
+  // still-current tap may start after loading. Mute and cancel clear it.
+  assets.init().then(() => {
+    notifyAudioState();
+    if (heldText && assets.ready() && assets.has(heldText)) speak(heldText);
+    else if (!hasSynth()) heldText = '';
+  });
 }
 
 /** Speak a body's Korean name followed by one rotating fact (REQ-KIDS-202). */
-export function speakBody(body) {
+export function speakBody(body, index) {
   if (!body) return;
   const name = body.nameKo || body.name;
   if (!name) return;
-  const fact = nextFact(body);
+  const fact = index == null ? nextFact(body) : body.factsKo?.[index];
   speak(fact ? `${name}. ${fact}` : name);
 }
 
@@ -66,23 +70,19 @@ export function speakBody(body) {
 // callouts through this function to inherit that behavior; a consumer that builds
 // its own utterance instead would bypass mute and stack overlapping speech.
 /** Speak raw text. Cross-SPEC callouts route through here to inherit mute/cancel. */
-export function speak(text) {
+export function speak(text, { passive = false } = {}) {
   if (!text || muted) return;
-  // A recorded take wins: it is the Korean voice this app was tuned for, and it
-  // needs neither a platform voice nor the voice-load dance below. Checked before
-  // isAvailable() on purpose — a device with no speech engine at all can still
-  // play the files.
-  if (assets.play(text)) return;
-  if (!isAvailable()) return;
-  // iOS Safari and Chrome populate voices asynchronously. Park the newest request
-  // (never a queue) and flush it from the `voiceschanged` handler so the first tap
-  // after load is not lost (REQ-KIDS-205). An engine that never loads a voice
-  // cannot speak at all, so parking costs nothing there.
-  // Note: the slot holds ONE request. A second call arriving while the first is
-  // still parked silently DROPS the earlier text rather than queueing it — the
-  // newest request wins. Every cross-SPEC caller routing through speak()
-  // (SPEC-EVENTS-001, SPEC-EARTH-003, SPEC-PLAY-001) inherits that, so a callout
-  // fired during the brief pre-voices window after boot may never be spoken.
+  if (passive && (heldText || assets.playing() || synth?.speaking || synth?.pending)) return;
+  heldText = '';
+  if (synth?.speaking || synth?.pending) safeCancel();
+  if (assets.play(text, () => speakOnDevice(text))) return;
+  assets.stop();
+  if (!hasSynth() && assets.pending()) heldText = text;
+  else speakOnDevice(text);
+}
+
+function speakOnDevice(text) {
+  if (muted || !hasSynth()) return;
   if (getVoices().length === 0) {
     heldText = text;
     return;
@@ -91,7 +91,6 @@ export function speak(text) {
   resolveVoice(); // stays null on a device with no Korean voice; lang carries it
   // Only cancel when something is actually speaking or queued: iOS Safari drops
   // the incoming utterance if cancel() runs against an idle engine.
-  if (synth.speaking || synth.pending) safeCancel();
   startUtterance(text);
 }
 
@@ -100,12 +99,17 @@ export function cancel() {
   // Both backends: a recorded take is just as much "speech in progress" as an
   // utterance, and muting mid-sentence has to stop whichever one is running.
   assets.stop();
-  if (!isAvailable()) return;
+  if (!hasSynth()) return;
   safeCancel();
+}
+
+function notifyAudioState() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new window.Event('solar-audio'));
 }
 
 export function setMuted(next) {
   muted = Boolean(next);
+  notifyAudioState();
   if (muted) cancel(); // muting mid-sentence must actually stop the sentence
   try {
     storage?.setItem(MUTE_KEY, muted ? 'true' : 'false');
@@ -119,6 +123,10 @@ export function isMuted() {
 }
 
 export function isAvailable() {
+  return hasSynth() || assets.ready();
+}
+
+function hasSynth() {
   return Boolean(synth) && typeof synth.speak === 'function';
 }
 
@@ -150,7 +158,7 @@ function safeCancel() {
 }
 
 function getVoices() {
-  if (!isAvailable() || typeof synth.getVoices !== 'function') return [];
+  if (!hasSynth() || typeof synth.getVoices !== 'function') return [];
   try {
     const list = synth.getVoices();
     return Array.isArray(list) ? list : [];
@@ -175,7 +183,7 @@ function resolveVoice() {
 }
 
 function attachVoiceListener() {
-  if (!isAvailable() || typeof synth.addEventListener !== 'function') return;
+  if (!hasSynth() || typeof synth.addEventListener !== 'function') return;
   voicesChangedHandler = () => {
     voice = null; // re-resolve against the freshly loaded list
     const parked = heldText;

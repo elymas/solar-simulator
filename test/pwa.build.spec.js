@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { FLIGHT_DEFAULTS } from '../src/utils/constants.js';
+import { collectPhrases } from '../scripts/tts-phrases.mjs';
+import { MODEL_MAPS } from '../src/planets/surfaceModels.js';
 
 // Build-artifact assertions (SPEC-PWA-001, D-4): reads dist/ produced by
 // `vite build`. Run via `npm run test:build` (build + this suite), NOT part
@@ -92,6 +96,14 @@ describe('PWA build artifacts (SPEC-PWA-001)', () => {
       expect(swText).toMatch(/url:"assets\/index-[^"]+\.css"/);
     });
 
+    it('lists each cached URL exactly once and includes every JS module', () => {
+      const urls = [...swText.matchAll(/url:"([^"]+)"/g)].map(([,url]) => url);
+      expect(new Set(urls).size).toBe(urls.length);
+      for (const file of readdirSync(resolve(dist,'assets')).filter(f => f.endsWith('.js'))) {
+        expect(urls).toContain('assets/' + file);
+      }
+    });
+
     it('precaches every public/textures/ file', () => {
       const textureFiles = readdirSync(resolve(projectRoot, 'public/textures')).filter((f) =>
         /\.(jpg|jpeg|png)$/i.test(f)
@@ -102,17 +114,30 @@ describe('PWA build artifacts (SPEC-PWA-001)', () => {
       }
     });
 
-    it('precaches the generated icon set', () => {
-      const iconFiles = [
-        'pwa-192x192.png',
-        'pwa-512x512.png',
-        'maskable-icon-192x192.png',
-        'maskable-icon-512x512.png',
-        'apple-touch-icon-180x180.png',
-      ];
-      for (const file of iconFiles) {
-        expect(swText).toContain(`url:"icons/${file}"`);
+    it('precaches all icons, including the small orbs and rover', () => {
+      const icons = collectFiles(resolve(projectRoot, 'public/icons'));
+      for (const path of icons.filter((file) => /\.(svg|webp|png)$/i.test(file))) {
+        const rel = relative(resolve(projectRoot,'public'),path).split(sep).join('/');
+        expect(swText).toContain(`url:"${rel}"`);
       }
+      expect(swText).toContain('url:"icons/rover.svg"');
+      for (const side of ['day','night']) {
+        expect(swText).toContain(`url:"icons/orbs/north-${side}.webp"`);
+      }
+      for (const [key,file] of Object.entries(MODEL_MAPS)) {
+        expect(swText).toContain(`url:"${file}"`);
+        expect(swText).toContain(`url:"icons/orbs/${key}.webp"`);
+      }
+    });
+
+    it('keeps exactly the current story text, index and audio together offline', () => {
+      const entries = JSON.parse(readDist('tts/manifest.json')).entries;
+      const phrases = collectPhrases();
+      expect(entries).toEqual(Object.fromEntries(phrases.map(({ id, text }) => [id, text])));
+      const expected = ['tts/manifest.json', ...phrases.map(({id}) => `tts/${id}.mp3`)].sort();
+      const cached = [...swText.matchAll(/url:"(tts\/[^"]+)"/g)].map(([,url]) => url).sort();
+      expect(cached).toEqual(expected);
+      expect(readdirSync(resolve(dist, 'tts')).map((f) => 'tts/' + f).sort()).toEqual(expected);
     });
 
     it('precaches self-hosted font woff2 files with build hashes', () => {
@@ -169,7 +194,9 @@ describe('PWA build artifacts (SPEC-PWA-001)', () => {
       // existing SOMEWHERE would both pass while the live endpoint was
       // actually bound to a caching handler — the exact failure REQ-PWA-108
       // forbids (a cached response would mask FlightDataService's OFFLINE state).
-      expect(swText).toMatch(/registerRoute\([^)]*api\\?\.airplanes\\?\.live[^)]*NetworkOnly/);
+      const networkOnlyRoutes = [...swText.matchAll(/registerRoute\(\/(.+?)\/,new \w+\.NetworkOnly[,\)]/g)];
+      const request = FLIGHT_DEFAULTS.snapshotUrl + '?t=123';
+      expect(networkOnlyRoutes.some(([, pattern]) => new RegExp(pattern).test(request))).toBe(true);
     });
 
     it('purges outdated caches and claims clients on activate (autoUpdate)', () => {

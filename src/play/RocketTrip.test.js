@@ -5,7 +5,6 @@ import { eligibleDestinations, travelFactKo } from './travelFacts.js';
 import { PLANET_DATA } from '../planets/planetData.js';
 import { STR } from '../ui/strings.js';
 
-const AU_KM = 149597870.7;
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -41,35 +40,35 @@ function makeTrip(overrides = {}) {
   return { trip, scene, speak, emit };
 }
 
-describe('trip distance — the only number this overlay adds', () => {
-  it('reads a planet as the gap between the two orbits, not its distance from the Sun', () => {
-    // Mars sits 1.524 AU out and Earth 1.0, so the trip is 0.524 AU — quoting
-    // 1.524 would tell a child the rocket flies past the Sun to get there.
-    const expected = Math.abs(PLANET_DATA.mars.distance - PLANET_DATA.earth.distance) * AU_KM;
-    expect(tripDistanceKm('mars')).toBeCloseTo(expected, 0);
-    expect(tripDistanceKm('mars')).toBeLessThan(PLANET_DATA.mars.distance * AU_KM);
+describe('trip distances stay distinct from distances to the Sun', () => {
+  it('rejects the difference of orbit axes as a closest approach', () => {
+    expect(tripDistanceKm('mars')).toBeNull();
+    expect(tripSpeechKo('mars')).not.toMatch(/7,839|가장 가까울/);
   });
 
-  it('reads the Moon as its own orbit radius, since it circles Earth rather than the Sun', () => {
+  it('uses the mean Moon distance', () => {
     expect(tripDistanceKm('moon')).toBe(384400);
+    expect(tripDistanceLineKo('moon')).toContain('평균');
   });
 
-  it('orders every destination the same way the durations do — further is longer', () => {
-    // The spoken facts claim Mars takes longer than Venus and Jupiter longer than
-    // Mars. If the distances disagreed with that ordering, the picture would be
-    // arguing with the sentence above it.
-    const km = (key) => tripDistanceKm(key);
-    expect(km('moon')).toBeLessThan(km('venus'));
-    expect(km('venus')).toBeLessThan(km('mars'));
-    expect(km('mars')).toBeLessThan(km('jupiter'));
-    expect(km('jupiter')).toBeLessThan(km('neptune'));
-  });
-
-  it('has an honest number for every body the rocket offers to visit', () => {
-    for (const key of eligibleDestinations()) {
-      expect(tripDistanceKm(key), key).toBeGreaterThan(0);
-      expect(formatDistanceKo(tripDistanceKm(key)), key).not.toBe('');
+  it('explains the changing distance for every other launchable body', () => {
+    for (const key of eligibleDestinations().filter((key) => key !== 'moon')) {
+      expect(tripDistanceKm(key), key).toBeNull();
+      expect(tripDistanceLineKo(key), key).toContain('달라져요');
+      expect(tripSpeechKo(key), key).toContain(tripDistanceLineKo(key));
     }
+  });
+
+  it('keeps the NASA Mars range out of other journeys', () => {
+    const { trip } = makeTrip();
+    trip.launch('mars');
+    const range = trip.el.querySelector('.rockettrip-range');
+    expect(range.hidden).toBe(false);
+    expect(range.textContent).toContain('5,460만 ~ 4억 20만');
+    trip.close();
+    trip.launch('venus');
+    expect(range.hidden).toBe(true);
+    trip.dispose();
   });
 
   it('returns null rather than a fake number for a body with no single distance', () => {
@@ -128,7 +127,7 @@ describe('RocketTrip overlay', () => {
     const panel = document.querySelector('.rockettrip-panel');
     expect(panel.querySelector('.rockettrip-fact').textContent).toBe(travelFactKo('mars'));
     expect(panel.querySelector('.rockettrip-distance').textContent)
-      .toBe(STR.playTripDistanceNear(formatDistanceKo(tripDistanceKm('mars'))));
+      .toBe(STR.playTripDistanceVariable);
     const names = [...panel.querySelectorAll('.rockettrip-name')].map((el) => el.textContent);
     expect(names).toEqual([PLANET_DATA.earth.nameKo, PLANET_DATA.mars.nameKo]);
     // The distance is spoken with the fact, in ONE utterance: tts.speak cancels
@@ -139,11 +138,11 @@ describe('RocketTrip overlay', () => {
     expect(tripSpeechKo('mars')).toContain(tripDistanceLineKo('mars'));
   });
 
-  it('words the Moon distance as fixed, not as a closest approach', () => {
+  it('words the Moon distance as an average', () => {
     const { trip } = makeTrip();
     trip.launch('moon');
     expect(document.querySelector('.rockettrip-distance').textContent)
-      .toBe(STR.playTripDistanceFixed(formatDistanceKo(384400)));
+      .toBe(STR.playTripDistanceMean(formatDistanceKo(384400)));
   });
 
   it('refuses a body it cannot speak for, without opening anything', () => {
@@ -164,6 +163,18 @@ describe('RocketTrip overlay', () => {
     expect(scene.dispose).toHaveBeenCalledTimes(1);
     expect(document.querySelector('.rockettrip')).toBeNull();
     expect(trip.isOpen).toBe(false);
+  });
+
+  it('uses a new canvas after releasing a previous trip’s context', () => {
+    const { trip, scene } = makeTrip();
+    trip.launch('moon');
+    const oldCanvas = scene.opts.canvas;
+    trip.close();
+    trip.launch('mars');
+    expect(scene.opts.canvas).not.toBe(oldCanvas);
+    expect(scene.opts.canvas).toBe(document.querySelector('.rockettrip-canvas'));
+    expect(oldCanvas.isConnected).toBe(false);
+    trip.dispose();
   });
 
   it('reports the arrival once, so a looping flight cannot re-tick a mission', () => {

@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Uranus/Neptune moons byte-identical (REQ-160) 1`] = `
+exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > checks the reviewed Mars, Uranus and Neptune stories and orbital data 1`] = `
 [
   {
     "axialTilt": 0,
@@ -47,7 +47,7 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
 ]
 `;
 
-exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Uranus/Neptune moons byte-identical (REQ-160) 2`] = `
+exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > checks the reviewed Mars, Uranus and Neptune stories and orbital data 2`] = `
 [
   {
     "axialTilt": 0,
@@ -56,6 +56,12 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "distanceDisplay": 25,
     "distanceFromParent": 435910,
     "eccentricity": 0.0011,
+    "emoji": "⚪",
+    "factsKo": [
+      "천왕성의 위성 중에서 가장 커요.",
+      "회색 땅에 긴 골짜기가 있어요.",
+      "미란다보다 지름이 세 배 넘게 커요.",
+    ],
     "key": "titania",
     "name": "Titania",
     "nameKo": "티타니아",
@@ -70,6 +76,12 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "distanceDisplay": 30,
     "distanceFromParent": 583519,
     "eccentricity": 0.0014,
+    "emoji": "🌑",
+    "factsKo": [
+      "크고 작은 구덩이가 아주 많아요.",
+      "천왕성 둘레를 한 바퀴 도는 데 열사흘이 넘게 걸려요.",
+      "천왕성의 위성 중에서 두 번째로 커요.",
+    ],
     "key": "oberon",
     "name": "Oberon",
     "nameKo": "오베론",
@@ -84,6 +96,12 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "distanceDisplay": 20,
     "distanceFromParent": 129390,
     "eccentricity": 0.0013,
+    "emoji": "⛰️",
+    "factsKo": [
+      "아주 높은 절벽과 깊은 골짜기가 있어요.",
+      "천왕성 둘레를 빙글빙글 돌아요.",
+      "지구보다 물체를 약하게 끌어당겨요.",
+    ],
     "key": "miranda",
     "name": "Miranda",
     "nameKo": "미란다",
@@ -94,7 +112,7 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
 ]
 `;
 
-exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Uranus/Neptune moons byte-identical (REQ-160) 3`] = `
+exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > checks the reviewed Mars, Uranus and Neptune stories and orbital data 3`] = `
 [
   {
     "axialTilt": 156.885,
@@ -106,7 +124,7 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "emoji": "🌫️",
     "factsKo": [
       "해왕성 둘레를 거꾸로 도는 위성이에요.",
-      "차가운 얼음 물줄기를 뿜어내요.",
+      "차가운 질소 기체가 솟아올라요.",
       "태양계에서 가장 추운 곳 중 하나예요.",
     ],
     "key": "triton",
@@ -125,6 +143,12 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "distanceDisplay": 20,
     "distanceFromParent": 117647,
     "eccentricity": 0.00053,
+    "emoji": "🔲",
+    "factsKo": [
+      "모서리가 둥근 상자처럼 생겼어요.",
+      "아주 어두운 표면에 구덩이가 많아요.",
+      "탐사선 보이저 2호가 해왕성 곁을 지나며 발견했어요.",
+    ],
     "key": "proteus",
     "name": "Proteus",
     "nameKo": "프로테우스",
@@ -136,9 +160,15 @@ exports[`F2 major moons (REQ-110, REQ-120, REQ-160) > leaves the shipped Mars/Ur
     "axialTilt": 7.23,
     "color": 10066602,
     "displayRadius": 1.3,
-    "distanceDisplay": 35,
+    "distanceDisplay": 128,
     "distanceFromParent": 5513400,
     "eccentricity": 0.7512,
+    "emoji": "🔭",
+    "factsKo": [
+      "해왕성 곁을 길쭉한 길로 돌아요.",
+      "한 바퀴 도는 데 지구의 일 년쯤 걸려요.",
+      "지구에서 망원경으로 처음 발견했어요.",
+    ],
     "key": "nereid",
     "name": "Nereid",
     "nameKo": "네레이드",

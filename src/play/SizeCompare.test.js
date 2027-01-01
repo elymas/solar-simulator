@@ -16,7 +16,9 @@ const moon = MOON_DATA.earth[0];
 function build(opts = {}) {
   const speak = vi.fn();
   const emit = vi.fn();
-  const view = new SizeCompare({ speak, emit, ...opts });
+  // jsdom has no GPU. Real 3D is covered in the browser suite, and the
+  // scene lifecycle tests provide their own scene factories below.
+  const view = new SizeCompare({ speak, emit, createScene:null, ...opts });
   return { view, speak, emit };
 }
 
@@ -183,7 +185,7 @@ describe('the 3D lineup replaces the discs without touching the main scene (REQ-
     expect(scenes[0].shown.count).toBe(109);
   });
 
-  it('disposes every scene on close, so no GPU context outlives the overlay', () => {
+  it('disposes every scene on close, including both rows of a comparison', () => {
     const scenes = [];
     const { view } = build({
       createScene: () => {
@@ -254,7 +256,7 @@ describe('the count fact (REQ-PLAY-101, AC-PLAY-101)', () => {
     // Earth/Mercury is 2.61: "3개" would be 15% off, past the §8.1 ±10% window.
     const [row] = comparisonRows('mercury', PLANET_DATA.mercury);
     expect(row.count).toBe(2.5);
-    expect(row.factKo).toBe('수성 2개 반을 나란히 놓으면 지구 폭이에요!');
+    expect(row.factKo).toBe('수성 2개 반을 놓으면 지구 폭과 비슷해요!');
   });
 
   it('passes the SPEC-KIDS-001 §8.1 checklist for every body it can render', () => {

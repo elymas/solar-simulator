@@ -63,7 +63,7 @@ export class InteractionManager {
     canvas.addEventListener('pointerdown', this._onPointerDown);
     canvas.addEventListener('click', this._onClick);
     canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
-    canvas.addEventListener('touchend', this._onTouchEnd);
+    canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
     canvas.addEventListener('touchcancel', this._onTouchCancel);
   }
 
@@ -265,6 +265,8 @@ export class InteractionManager {
    * @param {PointerEvent} event
    */
   _onPointerDown(event) {
+    // Real mouse/pen presses start a fresh gesture on hybrid devices.
+    if (event.pointerType !== 'touch') this._skipTouchClick = false;
     this._pointerDownPos = { x: event.clientX, y: event.clientY };
   }
 
@@ -273,7 +275,7 @@ export class InteractionManager {
    * @param {MouseEvent} event
    */
   _onClick(event) {
-    if (!this.enabled) return;
+    if (!this.enabled || this._skipTouchClick || event.pointerType === 'touch') return;
     // Ignore clicks on UI elements
     if (event.target !== this.renderer.domElement) return;
 
@@ -312,6 +314,7 @@ export class InteractionManager {
    * @param {TouchEvent} event
    */
   _onTouchStart(event) {
+    this._skipTouchClick = true;
     // A second finger (pinch/two-finger orbit) disqualifies the whole gesture,
     // including the tap the first finger had already started.
     if (event.touches.length !== 1) {
@@ -347,6 +350,10 @@ export class InteractionManager {
     const dy = touch.clientY - start.y;
     if (Math.hypot(dx, dy) > TOUCH_TAP_MAX_DRAG_PX) return;
 
+    // Avoid a second hit from the browser's compatibility click. This also
+    // stops that click from hitting a card opened under the same finger.
+    if (event.cancelable) event.preventDefault();
+    this._pointerDownPos = null;
     this._normalizeCoords(touch.clientX, touch.clientY);
     const key = this._raycastPlanet();
 
@@ -384,5 +391,6 @@ export class InteractionManager {
     canvas.removeEventListener('touchstart', this._onTouchStart);
     canvas.removeEventListener('touchend', this._onTouchEnd);
     canvas.removeEventListener('touchcancel', this._onTouchCancel);
+    this._tooltip.remove();
   }
 }

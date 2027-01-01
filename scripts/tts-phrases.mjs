@@ -10,13 +10,14 @@
 // `${name}. ${fact}`, so that is what gets synthesized and hashed.
 
 import { createHash } from 'node:crypto';
-import { PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../src/planets/planetData.js';
+import { NEARBY_STARS, LIGHT_STORIES, PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../src/planets/planetData.js';
 import { STR } from '../src/ui/strings.js';
 import { ISS_FACTS } from '../src/earth/ISSMarker.js';
 import { SHOWER_TABLE } from '../src/utils/meteorData.js';
 import { TRAVEL_FACTS_KO, eligibleDestinations } from '../src/play/travelFacts.js';
 import { tripSpeechKo } from '../src/play/RocketTrip.js';
 import { comparisonRows } from '../src/play/SizeCompare.js';
+import { LAB_SPEECH } from '../src/play/labData.js';
 import { MISSION_CATALOG } from '../src/play/missions.js';
 
 /** Stable id for one utterance. Rewording a line changes its id, by design. */
@@ -29,6 +30,7 @@ function allBodies() {
   const out = [];
   for (const [key, data] of Object.entries(PLANET_DATA)) out.push([key, data]);
   for (const moons of Object.values(MOON_DATA)) for (const m of moons) out.push([m.key, m]);
+  for (const [key, data] of Object.entries(NEARBY_STARS)) out.push([key, data]);
   for (const [key, data] of Object.entries(STAR_DATA)) out.push([key, data]);
   for (const [key, data] of Object.entries(BELT_DATA)) out.push([key, data]);
   return out;
@@ -82,8 +84,9 @@ export function collectPhrases() {
   add(STR.playPraise, 'praise');
   add(STR.playDayComplete, 'praise');
 
-  // Mission prompts are displayed, not spoken today, but the sticker book reads
-  // them aloud on some paths; cheap to include and harmless if unused.
+  for (const line of Object.values(LIGHT_STORIES)) add(line, 'light');
+  for (const line of Object.values(LAB_SPEECH)) add(line, 'lab');
+
   for (const mission of MISSION_CATALOG) add(mission.promptKo, 'mission');
 
   return [...seen.values()].sort((a, b) => a.source.localeCompare(b.source) || a.text.localeCompare(b.text));

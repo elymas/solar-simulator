@@ -1,3 +1,5 @@
+import { icon } from './visuals.js';
+import { SIM_EPOCH_MS } from '../utils/constants.js';
 import { setMuted, isMuted, isAvailable } from '../audio/tts.js';
 import { STR, formatKoDate } from './strings.js';
 
@@ -20,11 +22,19 @@ export class TimeControls {
    */
   constructor(simApi) {
     this.simApi = simApi;
-    this.startDate = new Date('2026-03-30T00:00:00Z');
+    this.startDate = new Date(SIM_EPOCH_MS);
     this._injectStyles();
     this._createDOM();
     this._bindEvents();
     this._trackHeight();
+    this._onAudio = () => this.updateMuteButton();
+    window.addEventListener('solar-audio', this._onAudio);
+  }
+
+  dispose() {
+    this._resizeObserver?.disconnect();
+    window.removeEventListener('solar-audio', this._onAudio);
+    this.el.remove();
   }
 
   // @MX:NOTE: [AUTO] --time-controls-h is a cross-file contract: PlanetStrip and
@@ -178,18 +188,20 @@ export class TimeControls {
     this.el = document.createElement('div');
     this.el.id = 'time-controls';
     this.el.className = 'time-controls';
+    this.el.setAttribute('role','region');
+    this.el.setAttribute('aria-label','모형 시간과 소리');
 
     this.el.innerHTML = `
       <button id="play-pause-btn" class="control-btn" title="${STR.timePlayPause}" aria-label="${STR.timePlayPause}">
-        <span class="play-icon">&#9654;</span>
-        <span class="pause-icon">&#9646;&#9646;</span>
+        <span class="play-icon">${icon("play")}</span>
+        <span class="pause-icon">${icon("pause")}</span>
       </button>
-      <button id="reset-btn" class="control-btn" title="${STR.timeReset}" aria-label="${STR.timeReset}">&#8634;</button>
+      <button id="reset-btn" class="control-btn" title="${STR.timeReset}" aria-label="${STR.timeReset}">${icon("reset")}</button>
       <button id="mute-btn" class="control-btn"></button>
       <div class="speed-control">
-        <label class="speed-label">${STR.timeSpeed}</label>
+        <label class="speed-label" for="speed-slider">${STR.timeSpeed}</label>
         <input type="range" id="speed-slider" min="${SPEED_LOG_MIN}" max="${SPEED_LOG_MAX}" step="0.01" value="0" aria-label="${STR.timeSpeed}" />
-        <span id="speed-value" class="speed-value">1x</span>
+        <span id="speed-value" class="speed-value"></span>
       </div>
       <div class="date-display">
         <span class="date-label">${STR.timeDate}</span>
@@ -211,6 +223,7 @@ export class TimeControls {
     this.speedValueEl = this.el.querySelector('#speed-value');
     this.dateEl = this.el.querySelector('#sim-date');
     this.muteBtn = this.el.querySelector('#mute-btn');
+    this._updateSpeedDisplay(1);
 
     // Set initial visual state
     this.updatePlayButton();
@@ -252,14 +265,10 @@ export class TimeControls {
    * @param {number} speed
    */
   _updateSpeedDisplay(speed) {
-    if (speed < 1) {
-      // 2 decimals: the slider now reaches 0.01x, which toFixed(1) would round to "0.0x".
-      this.speedValueEl.textContent = `${speed.toFixed(2)}x`;
-    } else if (speed < 10) {
-      this.speedValueEl.textContent = `${speed.toFixed(1)}x`;
-    } else {
-      this.speedValueEl.textContent = `${Math.round(speed)}x`;
-    }
+    const days = Number(speed.toFixed(speed < 1 ? 2 : speed < 10 ? 1 : 0));
+    const duration = days === 1 ? '하루' : `${days}일`;
+    this.speedValueEl.textContent = `1초에 ${duration}`;
+    this.speedSlider.setAttribute('aria-valuetext', `모형에서 1초에 ${duration}`);
   }
 
   /**
@@ -267,6 +276,7 @@ export class TimeControls {
    */
   updatePlayButton() {
     const playing = this.simApi.isPlaying();
+    this.playPauseBtn.setAttribute('aria-label', playing ? '모형 멈추기' : '모형 재생');
     const playIcon = this.playPauseBtn.querySelector('.play-icon');
     const pauseIcon = this.playPauseBtn.querySelector('.pause-icon');
 
@@ -290,7 +300,7 @@ export class TimeControls {
     this.muteBtn.hidden = !isAvailable();
 
     const muted = isMuted();
-    this.muteBtn.textContent = muted ? '🔇' : '🔊';
+    this.muteBtn.innerHTML = icon(muted ? 'mute' : 'sound') + '<span hidden>' + (muted ? '🔇' : '🔊') + '</span>';
     this.muteBtn.setAttribute('aria-label', muted ? STR.timeSoundOff : STR.timeSoundOn);
     this.muteBtn.title = this.muteBtn.getAttribute('aria-label');
   }
@@ -301,7 +311,10 @@ export class TimeControls {
    */
   updateDate(simTimeDays) {
     const msPerDay = 86400000;
-    const currentDate = new Date(this.startDate.getTime() + simTimeDays * msPerDay);
+    const day = Math.floor(simTimeDays);
+    if (day === this._lastDay) return;
+    this._lastDay = day;
+    const currentDate = new Date(this.startDate.getTime() + day * msPerDay);
     this.dateEl.textContent = formatKoDate(currentDate);
   }
 }

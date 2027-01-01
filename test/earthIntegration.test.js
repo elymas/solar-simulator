@@ -15,7 +15,7 @@ function simDayFor(iso) {
   return (Date.parse(iso) - SIM_EPOCH_MS) / DAY_MS;
 }
 
-vi.mock('../src/audio/tts.js', () => ({ speak: vi.fn() }));
+vi.mock('../src/audio/tts.js', async (original) => ({ ...await original(), speak: vi.fn() }));
 import { speak } from '../src/audio/tts.js';
 
 // Inverse of the click-normalization formula used by EarthView/InteractionManager:
@@ -360,7 +360,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
 
     expect(view._hud.el.querySelector('[data-field="meteor-notice"]').textContent).toBe(perseidsNotice);
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(perseidsNotice);
+    expect(speak).toHaveBeenCalledWith(perseidsNotice, { passive:true });
   });
 
   it('opening the Earth view mid-shower shows the same notice and speaks it once', () => {
@@ -370,7 +370,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
 
     expect(view._hud.el.querySelector('[data-field="meteor-notice"]').textContent).toBe(perseidsNotice);
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(perseidsNotice);
+    expect(speak).toHaveBeenCalledWith(perseidsNotice, { passive:true });
   });
 
   it('does not re-fire while the clock stays inside the same active range', () => {
@@ -411,7 +411,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
 
     view.update(20); // 20 x 0.05 = 1.0 sim-day: dec27 -> dec28 exactly (Quadrantids start)
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(quadrantidsNotice);
+    expect(speak).toHaveBeenCalledWith(quadrantidsNotice, { passive:true });
     speak.mockClear();
 
     view.update(1); // one more small step, still inside the range: no double-fire
@@ -456,7 +456,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
     view.update(700); // 700 x 0.05 = 35 sim-days: swallows Geminids entirely, lands inside Quadrantids
 
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(quadrantidsNotice);
+    expect(speak).toHaveBeenCalledWith(quadrantidsNotice, { passive:true });
   });
 
   it('still shows the notice under prefers-reduced-motion, independent of the streak pool (REQ-E3-105, AC-E3-105)', () => {
@@ -480,7 +480,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
     view.onEnter(null);
 
     expect(view._hud.el.querySelector('[data-field="meteor-notice"]').textContent).toBe(perseidsNotice);
-    expect(speak).toHaveBeenCalledWith(perseidsNotice);
+    expect(speak).toHaveBeenCalledWith(perseidsNotice, { passive:true });
   });
 
   it('keeps _prevSimDay tracking sim time across many frames even when _eclipseRig is absent, so a crossing still fires exactly one clean notice instead of ballooning into the multi-year branch', () => {
@@ -498,7 +498,7 @@ describe('EarthView F8 meteor-shower HUD notice + TTS (SPEC-EARTH-003 REQ-E3-104
     expect(view._prevSimDay).toBeCloseTo(simApi.getSimTime(), 6);
     expect(view._hud.el.querySelector('[data-field="meteor-notice"]').textContent).toBe(perseidsNotice);
     expect(speak).toHaveBeenCalledTimes(1);
-    expect(speak).toHaveBeenCalledWith(perseidsNotice);
+    expect(speak).toHaveBeenCalledWith(perseidsNotice, { passive:true });
   });
 });
 

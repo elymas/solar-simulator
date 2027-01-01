@@ -135,10 +135,13 @@ export class LoadingScreen {
 
     this.el.classList.add('fade-out');
 
-    // Remove from DOM after the CSS transition completes
-    this.el.addEventListener('transitionend', () => {
+    // Reduced motion may suppress transitionend altogether.
+    const remove = () => {
       this.el.remove();
       this._styleEl.remove();
-    }, { once: true });
+      clearTimeout(timeout);
+    };
+    const timeout = setTimeout(remove, 800);
+    this.el.addEventListener('transitionend', remove, { once: true });
   }
 }

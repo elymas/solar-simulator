@@ -36,7 +36,7 @@ export const STR = {
 
   // Time controls bar
   timeSpeed: '속도',
-  timeDate: '날짜',
+  timeDate: '모형 날짜',
   timePlayPause: '재생 / 멈춤 (스페이스)',
   timeReset: '처음으로 (Home)',
   timeSoundOn: '소리 끄기',
@@ -61,7 +61,7 @@ export const STR = {
   earthAircraftOff: '비행기 보기: 끔',
   earthEclipseSelectLabel: '일식과 월식 골라 보기',
   earthEclipseSelectPlaceholder: '일식과 월식 골라 보기…',
-  earthFindNextEclipse: '다음 일식과 월식 찾기',
+  earthFindNextEclipse: '다음 일식·월식 예시',
   earthEclipseOn: '가림 현상: 켬',
   earthEclipseOff: '가림 현상: 끔',
   earthAuroraOn: '오로라: 켬',
@@ -80,10 +80,10 @@ export const STR = {
   // GitHub runs that job every 30-45 min in practice, so claiming live would be a
   // lie a child cannot check. Minutes once past a minute — "2070초 전" is unreadable.
   earthFlightLive: (count, agoSec) =>
-    `지구 위 비행기 ${count}대 · ${
-      agoSec < 60 ? `${Math.round(agoSec)}초` : `${Math.round(agoSec / 60)}분`
-    } 전`,
-  earthFlightLiveEmpty: '지금은 보이는 비행기가 없어요',
+    `지구 위 비행기 ${count}대 · 약 ${
+      agoSec < 60 ? `${Math.round(agoSec)}초` : agoSec < 3600 ? `${Math.round(agoSec / 60)}분` : `${Math.round(agoSec / 3600)}시간`
+    } 전 기록 중 일부`,
+  earthFlightLiveEmpty: '이 기록에는 비행기가 없어요',
   earthFlightRateLimited: '잠시 쉬는 중이에요 · 마지막 정보를 보여줘요',
   earthFlightOffline: '지금은 비행기 정보를 볼 수 없어요',
   // The data source is credited with a link because its terms ask for it, so
@@ -110,7 +110,7 @@ export const STR = {
   infoClassification: '분류',
   infoDistanceFromSun: '태양과의 거리',
   infoDiscovered: '발견한 해',
-  infoMoons: '위성 수',
+  infoMoons: '발견된 위성',
   infoDetailsToggle: '자세히 보기',
   infoReplay: '다시 듣기',
   infoValueDwarfPlanet: '왜소행성',
@@ -128,12 +128,12 @@ export const STR = {
 
   // InfoPanel entry points
   playCompare: '크기 비교',
-  playCompareLabel: (name) => `${name} 크기 비교하기`,
+  playCompareLabel: (name) => `크기 비교 · ${name}`,
   playRocket: '로켓 발사',
   // Particle-free like the comparison forms below: `${name}으로` is only correct
   // for a consonant-final name that does not end in ㄹ, so a screen reader spoke
   // 달으로 / 세레스으로 / 하우메아으로 / 마케마케으로 / 에리스으로 out loud.
-  playRocketLabel: (name) => `${name} 로켓 발사하기`,
+  playRocketLabel: (name) => `로켓 발사 · ${name}`,
   playClose: '닫기',
 
   // Size comparison. Both forms are deliberately particle-free: the count form
@@ -143,20 +143,13 @@ export const STR = {
   playCompareTitle: '크기 비교',
   // `countPhrase` arrives already carrying its object particle ("109개를" /
   // "2개 반을"), because 개 and 반 take different ones.
-  playCompareCount: (small, countPhrase, big) => `${small} ${countPhrase} 나란히 놓으면 ${big} 폭이에요!`,
+  playCompareCount: (small, countPhrase, big) => `${small} ${countPhrase} 놓으면 ${big} 폭과 비슷해요!`,
   playCompareSame: (big, small) => `${big} 크기는 ${small} 크기와 거의 같아요!`,
 
-  // Rocket trip. The overlay draws a DISTANCE, so the distance line is the only
-  // number it states; how long the trip takes is quoted from travelFacts, which
-  // owns the real mission durations. "가장 가까울 때" is not decoration: the gap
-  // between two orbits swings by hundreds of millions of km, and the near number
-  // is the honest one to say to a child who is about to watch a rocket cross it.
-  // Both forms end in 해요체 because they are SPOKEN as well as shown: a child
-  // who cannot read "7,839만 킬로미터" still hears it, and a bare noun phrase
-  // read aloud lands as a label rather than a sentence.
+  // The Moon uses its mean orbital distance. Planet distances vary with phase.
   playTripTitle: '로켓 여행',
-  playTripDistanceNear: (distance) => `지구에서 가장 가까울 때 약 ${distance}예요.`,
-  playTripDistanceFixed: (distance) => `지구에서 약 ${distance}예요.`,
+  playTripDistanceVariable: '태양을 도는 동안 지구와의 거리는 달라져요.',
+  playTripDistanceMean: (distance) => `지구에서 평균 약 ${distance}예요.`,
   playTripKm: '킬로미터',
 
   // Sticker book + mission HUD

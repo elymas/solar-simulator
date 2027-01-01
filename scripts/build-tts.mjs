@@ -51,9 +51,14 @@ const POLL_TIMEOUT_MS = 180000;
 const CONCURRENCY = 4;
 
 const args = process.argv.slice(2);
-const DRY_RUN = args.includes('--dry-run');
+const DRY_RUN = args.includes('--dry-run') || args.includes('--check');
+const MANIFEST_ONLY = args.includes('--manifest-only');
 const PRUNE = args.includes('--prune');
-const LIMIT = Number((args.find((a) => a.startsWith('--limit=')) || '').split('=')[1]) || Infinity;
+const limitArg = args.find((a) => a.startsWith('--limit='));
+const LIMIT = limitArg === undefined ? Infinity : Number(limitArg.slice('--limit='.length));
+if (limitArg !== undefined && (!Number.isSafeInteger(LIMIT) || LIMIT < 0)) {
+  throw new Error('Expected --limit=<non-negative integer>');
+}
 
 function apiKey() {
   const envPath = join(ROOT, '.env');
@@ -136,7 +141,7 @@ async function main() {
     }
   }
 
-  const todo = missing.slice(0, LIMIT);
+  const todo = MANIFEST_ONLY ? [] : missing.slice(0, LIMIT);
   if (DRY_RUN) {
     for (const p of todo) console.log(`would generate ${p.id}  [${p.source}]  ${p.text}`);
   } else if (todo.length) {
@@ -175,6 +180,14 @@ async function main() {
   }
   if (!DRY_RUN) writeFileSync(MANIFEST, `${JSON.stringify({ version: 1, entries }, null, 0)}\n`);
   console.log(`manifest: ${Object.keys(entries).length}/${phrases.length} phrases have audio`);
+  if (args.includes('--check')) {
+    const recorded = JSON.parse(readFileSync(MANIFEST, 'utf8')).entries;
+    if (missing.length || Object.keys(recorded).length !== phrases.length
+        || phrases.some(({ id, text }) => recorded[id] !== text)
+        || readdirSync(OUT_DIR).some((file) => file.endsWith('.mp3') && !entries[file.slice(0, -4)])) {
+      throw new Error('Incomplete or stale narration. Rebuild before publishing.');
+    }
+  }
 }
 
 main().catch((error) => {

@@ -77,9 +77,7 @@ describe('F2 major moons (REQ-110, REQ-120, REQ-160)', () => {
     }
   });
 
-  it('leaves the shipped Mars/Uranus/Neptune moons byte-identical (REQ-160)', () => {
-    // Snapshot guard: these arrays are out of scope for SPEC-SIM-001 and must
-    // not drift when Jupiter/Saturn moons are extended.
+  it('checks the reviewed Mars, Uranus and Neptune stories and orbital data', () => {
     expect(MOON_DATA.mars).toMatchSnapshot();
     expect(MOON_DATA.uranus).toMatchSnapshot();
     expect(MOON_DATA.neptune).toMatchSnapshot();

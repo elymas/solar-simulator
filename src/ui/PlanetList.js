@@ -1,4 +1,5 @@
 import { PLANET_DATA, MOON_DATA, STAR_DATA, BELT_DATA } from '../planets/planetData.js';
+import { decorateOrb, icon } from './visuals.js';
 import { STR } from './strings.js';
 
 // Height of the top-left chip row the list must clear: the 44px list toggle
@@ -245,7 +246,8 @@ export class PlanetList {
 
     const dot = document.createElement('span');
     dot.className = 'planet-dot';
-    dot.style.background = this._colorToCSS(data.color || data.emissive || 0xffffff);
+    dot.textContent = data.emoji ?? '';
+    decorateOrb(dot, key, data);
 
     const primaryText = data.nameKo || data.name || '';
     const primary = document.createElement('span');
@@ -265,6 +267,7 @@ export class PlanetList {
     }
 
     btn.addEventListener('click', () => {
+      this.closeOnCompact();
       if (this.onSelect) {
         this.onSelect(key);
       }
@@ -290,7 +293,12 @@ export class PlanetList {
     const moonGroup = document.createElement('div');
     moonGroup.className = 'moon-group collapsed';
 
-    const caret = document.createElement('span');
+    moonGroup.id = `satellites-${key}`;
+    const caret = document.createElement('button');
+    caret.type = 'button';
+    caret.setAttribute('aria-expanded', 'false');
+    caret.setAttribute('aria-controls', moonGroup.id);
+    caret.setAttribute('aria-label', `${data.nameKo} 위성 보기`);
     caret.className = 'planet-list-caret';
     caret.innerHTML = '&#9656;';
     caret.title = STR.listMoonToggleTitle;
@@ -300,7 +308,10 @@ export class PlanetList {
     });
 
     const btn = this._buttons[key];
-    btn.insertBefore(caret, btn.firstChild);
+    const row = document.createElement('div');
+    row.className = 'planet-list-row';
+    container.appendChild(row);
+    row.append(btn, caret);
 
     for (const moonData of moons) {
       this._addListItem(moonGroup, moonData.key, moonData, true);
@@ -332,6 +343,7 @@ export class PlanetList {
     if (!entry) return;
     entry.group.classList.toggle('collapsed', !expanded);
     entry.caret.classList.toggle('expanded', expanded);
+    entry.caret.setAttribute('aria-expanded',String(expanded));
   }
 
   /**
@@ -340,13 +352,16 @@ export class PlanetList {
   _createDOM() {
     this.el = document.createElement('div');
     this.el.className = 'planet-list';
+    this.el.id = 'solar-directory';
+    this.el.setAttribute('role','navigation');
+    this.el.setAttribute('aria-label','천체 목록');
 
     // Prevent clicks from propagating to the canvas
     this.el.addEventListener('click', (e) => e.stopPropagation());
     this.el.addEventListener('mousedown', (e) => e.stopPropagation());
     this.el.addEventListener('touchstart', (e) => e.stopPropagation());
 
-    const title = document.createElement('h3');
+    const title = document.createElement('h2');
     title.className = 'planet-list-title';
     title.textContent = STR.listTitle;
     this.el.appendChild(title);
@@ -404,7 +419,9 @@ export class PlanetList {
     // Toggle button for mobile auto-hide
     this._toggleBtn = document.createElement('button');
     this._toggleBtn.className = 'planet-list-toggle';
-    this._toggleBtn.innerHTML = '&#9776;';
+    this._toggleBtn.innerHTML = icon('menu');
+    this._toggleBtn.setAttribute('aria-controls',this.el.id);
+    this._toggleBtn.setAttribute('aria-label', STR.listToggleTitle);
     this._toggleBtn.title = STR.listToggleTitle;
     this._toggleBtn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -417,37 +434,44 @@ export class PlanetList {
     // Auto-hide on mobile by default
     this._isHidden = false;
     this._checkAutoHide();
-    window.addEventListener('resize', () => this._checkAutoHide());
+    this._resize = () => this._checkAutoHide();
+    window.addEventListener('resize', this._resize);
   }
 
   /**
    * Check screen width and auto-hide panel on narrow screens.
    */
   _checkAutoHide() {
-    if (window.innerWidth <= 768) {
-      if (!this._isHidden) {
-        this.el.classList.add('auto-hidden');
-        this._isHidden = true;
-      }
-    }
+    const compact = window.innerWidth <= 768 || window.innerHeight <= 500;
+    if (this._compact === compact) return;
+    this._compact = compact;
+    this._setHidden(compact);
+    this._setMoonGroupExpanded('earth', !compact);
   }
 
-  /**
-   * Toggle sidebar visibility.
-   */
+  closeOnCompact() {
+    if (this._compact) this._setHidden(true);
+  }
+
+  _setHidden(hidden) {
+    this._isHidden = hidden;
+    this.el.classList.toggle('auto-hidden', hidden);
+    this.el.inert = hidden;
+    this._toggleBtn.setAttribute('aria-expanded', String(!hidden));
+    this._toggleBtn.innerHTML = icon(hidden ? 'menu' : 'close');
+    this.onVisibilityChange?.();
+  }
+
   _toggleVisibility() {
-    this._isHidden = !this._isHidden;
-    if (this._isHidden) {
-      this.el.classList.add('auto-hidden');
-    } else {
-      this.el.classList.remove('auto-hidden');
-    }
+    this._setHidden(!this._isHidden);
   }
 
-  /**
-   * Highlight the active planet item.
-   * @param {string} key - Planet key to highlight.
-   */
+  dispose() {
+    window.removeEventListener('resize', this._resize);
+    this.el.remove();
+    this._toggleBtn.remove();
+  }
+
   setActive(key) {
     this.clearActive();
     this._activeKey = key;

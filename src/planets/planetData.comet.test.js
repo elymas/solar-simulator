@@ -4,12 +4,10 @@ import { PLANET_DATA } from './planetData.js';
 import { OrbitalMechanics } from './OrbitalMechanics.js';
 import { PlanetFactory } from './PlanetFactory.js';
 
-// AC-EVT-101 / REQ-EVT-101. The q/Q envelope below is not a guess: it is
-// a(1-e) and a(1+e) for a=700, e=0.967, and it is what a full-period sweep of
-// the shipped solver actually produces. The ±5% band is the acceptance
-// tolerance, not the solver's error — the solver lands on these to 1e-10.
-const HALLEY_PERIHELION = 23.10;
-const HALLEY_APHELION = 1376.90;
+// Separate the real e=0.967 used for the timing from the diagram's
+// a=700, e=0.84, where the Sun itself has a radius of 50.
+const HALLEY_PERIHELION = 112;
+const HALLEY_APHELION = 1288;
 const SWEEP_SAMPLES = 2000;
 
 /** @returns {{min:number, max:number, maxResidual:number}} */
@@ -42,7 +40,7 @@ function sweepFullPeriod(data, n = SWEEP_SAMPLES) {
  */
 function maxPolylineDeviation(data, segments) {
   const a = data.distanceDisplay;
-  const e = data.eccentricity;
+  const e = data.displayEccentricity ?? data.eccentricity;
   const semiLatusRectum = a * (1 - e * e);
   const pointAt = (nu) => {
     const r = semiLatusRectum / (1 + e * Math.cos(nu));
@@ -83,11 +81,9 @@ describe("Halley's Comet data entry (REQ-EVT-101)", () => {
     expect(PLANET_DATA.halley.inclination).toBeGreaterThan(90);
   });
 
-  it('scales a to 700 display units and the period to 7.6 simulation years', () => {
+  it('keeps the average 76-year period even in the scaled diagram', () => {
     expect(PLANET_DATA.halley.distanceDisplay).toBe(700);
-    // orbitalPeriod is Earth days everywhere in this file (Mercury 87.97), so
-    // 7.6 years is 7.6 * 365.25.
-    expect(PLANET_DATA.halley.orbitalPeriod).toBeCloseTo(7.6 * 365.25, 1);
+    expect(PLANET_DATA.halley.orbitalPeriod).toBeCloseTo(76 * 365.25, 1);
   });
 
   it('carries the render fields the shared body pipeline needs', () => {
@@ -100,7 +96,7 @@ describe("Halley's Comet data entry (REQ-EVT-101)", () => {
 describe('Halley orbit sweep over one full period (AC-EVT-101)', () => {
   const sweep = () => sweepFullPeriod(PLANET_DATA.halley);
 
-  it('dives to a perihelion inside Mercury and climbs past Eris at aphelion', () => {
+  it('clears the enlarged Sun, passes between Mercury and Venus and climbs past Eris', () => {
     const { min, max } = sweep();
     expect(min).toBeGreaterThan(HALLEY_PERIHELION * 0.95);
     expect(min).toBeLessThan(HALLEY_PERIHELION * 1.05);
@@ -108,7 +104,9 @@ describe('Halley orbit sweep over one full period (AC-EVT-101)', () => {
     expect(max).toBeLessThan(HALLEY_APHELION * 1.05);
 
     // The qualitative claim the scaling comment makes, pinned numerically.
-    expect(min).toBeLessThan(PLANET_DATA.mercury.distanceDisplay);
+    expect(min).toBeGreaterThan(PLANET_DATA.sun.displayRadius + PLANET_DATA.halley.displayRadius);
+    expect(min).toBeGreaterThan(PLANET_DATA.mercury.distanceDisplay);
+    expect(min).toBeLessThan(PLANET_DATA.venus.distanceDisplay);
     expect(max).toBeGreaterThan(PLANET_DATA.eris.distanceDisplay);
   });
 
@@ -137,11 +135,7 @@ describe('Halley orbit sweep over one full period (AC-EVT-101)', () => {
 describe('Halley orbit line smoothness', () => {
   it('reads as a curve at the comet segment count, not at the shared default', () => {
     const halley = PLANET_DATA.halley;
-    // At the 128-segment default the sampler spaces its widest chords exactly
-    // at the aphelion apex, where the ellipse is sharpest (curvature radius
-    // a(1-e^2) = 45 units), and cuts the tip flat by ~10 units — five nucleus
-    // diameters of visible facet.
-    expect(maxPolylineDeviation(halley, 128)).toBeGreaterThan(5);
+    expect(maxPolylineDeviation(halley, 128)).toBeGreaterThan(1);
     // The comet's own segment count has to bring that under one display unit.
     expect(halley.orbitSegments).toBeGreaterThan(128);
     expect(maxPolylineDeviation(halley, halley.orbitSegments)).toBeLessThan(1);

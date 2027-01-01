@@ -126,7 +126,7 @@ export class EventBanner {
     this.el.classList.toggle('animated', !reduced);
     this.el.classList.add('visible');
 
-    speak(text);
+    speak(text, { passive: true });
 
     if (this._timer !== null) clearTimeout(this._timer);
     this._timer = setTimeout(() => this.hide(), BANNER_DISPLAY_MS);
